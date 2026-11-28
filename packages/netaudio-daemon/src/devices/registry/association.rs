@@ -73,12 +73,25 @@ impl DeviceRegistry {
                     .collect(),
             };
             if state.association.as_ref() != Some(&signature) {
-                let generation = self
-                    .association_generation
-                    .fetch_update(Ordering::Relaxed, Ordering::Relaxed, |value| {
-                        value.checked_add(1)
-                    })
-                    .map_err(|_| anyhow::anyhow!("device association generations exhausted"))?;
+                // A compare-and-swap loop instead of fetch_update, which newer
+                // Rust deprecates in favour of try_update (too new for the
+                // workspace's minimum Rust version).
+                let counter = &self.association_generation;
+                let mut current = counter.load(Ordering::Relaxed);
+                let generation = loop {
+                    let next = current
+                        .checked_add(1)
+                        .ok_or_else(|| anyhow::anyhow!("device association generations exhausted"))?;
+                    match counter.compare_exchange_weak(
+                        current,
+                        next,
+                        Ordering::Relaxed,
+                        Ordering::Relaxed,
+                    ) {
+                        Ok(previous) => break previous,
+                        Err(actual) => current = actual,
+                    }
+                };
                 state.association = Some(signature);
                 state.associated_at = Instant::now();
                 state.generation += 1;

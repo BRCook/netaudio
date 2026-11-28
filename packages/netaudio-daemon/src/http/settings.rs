@@ -13,11 +13,31 @@ pub fn router(settings: Arc<Settings>) -> Router {
     Router::new()
         .route("/settings", get(read))
         .route("/settings/monitoring", post(configure))
+        .route("/settings/level-history", post(level_history))
         .with_state(settings)
 }
 
 async fn read(State(settings): State<Arc<Settings>>) -> Result<Response, ApiError> {
     Ok(json_value(Arc::new(settings.snapshot()?)))
+}
+
+async fn level_history(
+    State(settings): State<Arc<Settings>>,
+    RequestBody(body): RequestBody,
+) -> Result<Response, ApiError> {
+    let request: Value = serde_json::from_slice(&body)
+        .map_err(|error| ApiError::invalid(format!("invalid json: {error}")))?;
+    let enabled = request
+        .get("enabled")
+        .and_then(Value::as_bool)
+        .ok_or_else(|| ApiError::invalid("enabled must be true or false"))?;
+    let settings = settings
+        .set_level_history(enabled)
+        .map_err(|error| ApiError {
+            status: StatusCode::CONFLICT,
+            message: error.to_string(),
+        })?;
+    Ok(json_value(Arc::new(settings)))
 }
 
 async fn configure(

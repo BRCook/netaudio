@@ -239,37 +239,45 @@ impl DeviceView {
                 .push(json!({"event": TELEMETRY_UPDATED, "server_name": name, "fields": notified}));
         }
 
-        let Some(previous) = self.devices.get(name) else {
-            return events;
-        };
         let Some(telemetry) = data.get("telemetry").and_then(Value::as_object) else {
             return events;
         };
-        let mut current = previous.clone();
+        let Some(record) = self.devices.get_mut(name) else {
+            return events;
+        };
 
+        // Apply only the telemetry fields to this subscriber's copy of the
+        // record, in place. Cloning and comparing the whole record for every
+        // subscriber on every telemetry update was one of the daemon's largest
+        // steady costs; the patch is the same, built from the fields that
+        // actually changed.
+        let mut changed = Map::new();
+        let mut removed = BTreeSet::new();
         for (key, value) in telemetry {
             if self.options.hidden_fields.contains(key) {
                 continue;
             }
 
             if value.is_null() {
-                current.remove(key);
-            } else {
-                current.insert(key.clone(), value.clone());
+                if record.remove(key).is_some() {
+                    removed.insert(key.clone());
+                }
+            } else if record.get(key) != Some(value) {
+                record.insert(key.clone(), value.clone());
+                changed.insert(key.clone(), value.clone());
             }
         }
 
-        if &current == previous {
+        if changed.is_empty() && removed.is_empty() {
             return events;
         }
 
         let change = if self.options.patches {
-            patch(name, previous, &current)
+            json!({"event": DEVICE_PATCH, "server_name": name, "changed": changed, "removed": removed})
         } else {
-            json!({"event": DEVICE_UPDATED, "server_name": name, "device": current})
+            json!({"event": DEVICE_UPDATED, "server_name": name, "device": record})
         };
 
-        self.devices.insert(name.to_owned(), current);
         events.insert(0, change);
         events
     }

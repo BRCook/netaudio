@@ -83,7 +83,9 @@ impl HistoryStore {
             connection.busy_timeout(DATABASE_BUSY_DEADLINE)?;
             connection.pragma_update(None, "foreign_keys", "ON")?;
             connection.pragma_update(None, "journal_mode", "WAL")?;
-            connection.pragma_update(None, "synchronous", "FULL")?;
+            // NORMAL is safe with WAL and skips a disk sync on every one-second
+            // commit; at worst the last second of levels is lost on power loss.
+            connection.pragma_update(None, "synchronous", "NORMAL")?;
             let transaction = connection.transaction()?;
             transaction.execute_batch(SCHEMA)?;
             let version: Option<i64> = transaction
@@ -126,6 +128,7 @@ impl HistoryStore {
     pub async fn run(
         self: Arc<Self>,
         history: Arc<LevelHistory>,
+        enabled: Arc<std::sync::atomic::AtomicBool>,
         cancellation: CancellationToken,
     ) -> Result<()> {
         loop {
@@ -139,7 +142,11 @@ impl HistoryStore {
                 _ = tokio::time::sleep(COMMIT_COALESCING) => {}
             }
 
-            self.flush(Arc::clone(&history)).await?;
+            // While switched off, levels stay in memory only; turning it back
+            // on writes from then on.
+            if enabled.load(std::sync::atomic::Ordering::Acquire) {
+                self.flush(Arc::clone(&history)).await?;
+            }
         }
     }
 

@@ -202,6 +202,19 @@ pub async fn run(
     devices.configure_locking(crate::devices::locking::Settings::load(&configuration)?)?;
     devices.configure_managed(Arc::clone(&managed))?;
     let journal_observations = model.subscribe_device_observations()?;
+    // Recording meter levels to disk writes every channel of every device each
+    // second. The web UI's Settings page turns it on or off; this is the
+    // default until it has been set there.
+    let level_history_enabled = configuration
+        .daemon
+        .get("level_history")
+        .map(|value| {
+            value
+                .as_bool()
+                .context("daemon.level_history must be true or false")
+        })
+        .transpose()?
+        .unwrap_or(true);
     let history_store = crate::monitoring::level_history::store::HistoryStore::open(
         &configuration.level_history_path()?,
         Arc::clone(&devices.metering.history),
@@ -262,7 +275,9 @@ pub async fn run(
         snapshots.clone(),
         local_address,
         wire_observer.clone(),
+        level_history_enabled,
     )?;
+    let level_history_switch = monitoring_settings.level_history();
     let presets = Arc::new(crate::presets::Service::new(
         configuration.preset_directory()?,
     ));
@@ -430,9 +445,11 @@ pub async fn run(
         Arc::clone(&managed).monitor_signals(Arc::clone(&devices.metering), lifetime.clone()),
     );
     tasks.spawn(Arc::clone(&devices.metering).run(lifetime.clone()));
-    tasks.spawn(
-        Arc::clone(&history_store).run(Arc::clone(&devices.metering.history), lifetime.clone()),
-    );
+    tasks.spawn(Arc::clone(&history_store).run(
+        Arc::clone(&devices.metering.history),
+        Arc::clone(&level_history_switch),
+        lifetime.clone(),
+    ));
     tasks.spawn(meter_streams.run());
     if let Some(apps) = apps {
         tasks.spawn(apps.run());
@@ -529,9 +546,11 @@ pub async fn run(
             }
         }
 
-        history_store
-            .flush(Arc::clone(&devices.metering.history))
-            .await?;
+        if level_history_switch.load(std::sync::atomic::Ordering::Acquire) {
+            history_store
+                .flush(Arc::clone(&devices.metering.history))
+                .await?;
+        }
         if !journal_finished {
             journal.stop().await?;
             (&mut journal_worker).await??;

@@ -8,7 +8,7 @@ use netaudio_core::protocol::MULTICAST_GROUP_CONTROL_MONITORING;
 use serde_json::{Value, json};
 use std::net::Ipv4Addr;
 use std::sync::Arc;
-use std::sync::atomic::{AtomicU16, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU16, Ordering};
 use tokio::sync::{mpsc, oneshot, watch};
 use tokio_util::sync::CancellationToken;
 
@@ -21,7 +21,12 @@ pub struct Settings {
     default_port: u16,
     active_port: AtomicU16,
     commands: mpsc::Sender<Change>,
+    /// Whether meter level history is written to disk. Saved in preferences;
+    /// the configuration file's `level_history` is the default.
+    level_history: Arc<AtomicBool>,
 }
+
+const LEVEL_HISTORY_PREFERENCE: &str = "level_history";
 
 struct Change {
     port: u16,
@@ -48,8 +53,14 @@ impl Settings {
         network: watch::Receiver<NetworkSnapshot>,
         selected: Option<Ipv4Addr>,
         observer: Option<crate::capture::Observer>,
+        level_history_default: bool,
     ) -> Result<(Arc<Self>, Worker)> {
         let (active, default) = ports;
+        let level_history = preferences
+            .snapshot()?
+            .get(LEVEL_HISTORY_PREFERENCE)
+            .and_then(Value::as_bool)
+            .unwrap_or(level_history_default);
         let interfaces = network.borrow().ipv4_interface_indices(selected)?;
         let receiver = MulticastReceiver::bind_exclusive(
             MULTICAST_GROUP_CONTROL_MONITORING.parse()?,
@@ -63,6 +74,7 @@ impl Settings {
             default_port: default,
             active_port: AtomicU16::new(active),
             commands,
+            level_history: Arc::new(AtomicBool::new(level_history)),
         });
         let worker = Worker {
             settings: Arc::clone(&settings),
@@ -86,7 +98,22 @@ impl Settings {
         Ok(json!({
             "monitoring_port": desired,
             "active_monitoring_port": self.active_port.load(Ordering::Acquire),
+            "level_history": self.level_history.load(Ordering::Acquire),
         }))
+    }
+
+    /// The live switch the level history writer checks before each write.
+    pub fn level_history(&self) -> Arc<AtomicBool> {
+        Arc::clone(&self.level_history)
+    }
+
+    /// Turns writing meter level history to disk on or off, at once and
+    /// across restarts.
+    pub fn set_level_history(&self, enabled: bool) -> Result<Value> {
+        self.preferences
+            .set(LEVEL_HISTORY_PREFERENCE.to_owned(), json!(enabled))?;
+        self.level_history.store(enabled, Ordering::Release);
+        self.snapshot()
     }
 
     pub async fn configure(&self, port: u16) -> Result<Value> {

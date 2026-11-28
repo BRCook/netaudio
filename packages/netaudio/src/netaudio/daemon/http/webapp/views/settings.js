@@ -61,7 +61,34 @@ function SettingsView() {
         <button class="btn btn-sm btn-primary" type="submit" disabled=${busy || !changed}><${Icon} name="check" />${busy ? t("Saving…") : t("Save")}</button>
       </form>
       ${error ? html`<div class="alert alert-error mt-3" role="alert">${t(error)}</div>` : null}
-    <//></div>`;
+    <//>
+    <${LevelHistorySetting} settings=${settings} /></div>`;
+}
+
+function LevelHistorySetting({ settings }) {
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  if (!settings || typeof settings.level_history !== "boolean") return null;
+  const toggle = async (enabled) => {
+    setBusy(true); setError("");
+    try { backendSettings.value = await api.setLevelHistory(enabled); }
+    catch (failure) { setError(failure.message); }
+    finally { setBusy(false); }
+  };
+  return html`<${Panel} title=${t("Signal history")}>
+    <label class="flex items-center gap-3">
+      <input
+        type="checkbox"
+        class="toggle"
+        checked=${settings.level_history}
+        disabled=${busy}
+        onChange=${(event) => toggle(event.currentTarget.checked)}
+      />
+      ${t("Record signal level history to disk")}
+    </label>
+    <p class="text-sm opacity-70 mt-2">${t("Keeps each channel's level history across restarts. Turning it off saves CPU and disk writes; live meters are unaffected.")}</p>
+    ${error ? html`<div class="alert alert-error mt-3" role="alert">${t(error)}</div>` : null}
+  <//>`;
 }
 
 export const settingsView = { component: SettingsView, filters: false, id: "settings", label: t("Settings") };

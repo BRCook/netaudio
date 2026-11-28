@@ -133,6 +133,7 @@ export const api = {
   getConnections: () => get("/ddm/connections"),
   getSettings: () => get("/settings"),
   setMonitoringPort: (port) => post("/settings/monitoring", { port }),
+  setLevelHistory: (enabled) => post("/settings/level-history", { enabled }),
   loginDdm: (body) => post("/ddm/login", body),
   logoutDdm: (server) => post("/ddm/logout", { server }),
   setDdmEnrollment: (body) => post("/ddm/enrollment", body),

@@ -24,6 +24,7 @@ NetAudio discovers, routes, configures and monitors Dante network audio devices 
 | Patch one device to another 1:1 in one step (Routing → Patch 1:1) | Web UI |
 | Ship only the daemon: no native audio/video endpoint or JACK/PulseAudio host workers | Packaging |
 | Keep the event journal within 100,000 events or 1 GB (`event_journal_retention`, `event_journal_maximum_megabytes`) | Daemon |
+| Turn writing signal level history to disk on or off (Settings → Signal history; `level_history` sets the default) | Web UI and daemon |
 | Remove the iOS and iPadOS app packaging | Repository |
 
 The flow changes apply only to devices advertising protocol 0x280C, and the PTPv2 setting is only offered where the device's clock status reports support for it. Other devices behave as they do upstream.
