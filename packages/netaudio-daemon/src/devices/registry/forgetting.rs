@@ -207,6 +207,7 @@ impl DeviceRegistry {
                 field_observed_at: BTreeMap::new(),
                 record,
                 diagnostics: Default::default(),
+                diagnostics_published_at: None,
             }),
             transport: AsyncMutex::new(None),
             refresh: AsyncMutex::new(()),

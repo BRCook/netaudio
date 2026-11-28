@@ -65,6 +65,8 @@ struct DeviceState {
     field_observed_at: BTreeMap<String, Instant>,
     record: DeviceRecord,
     diagnostics: Diagnostics,
+    /// When the device's diagnostics were last published to subscribers.
+    diagnostics_published_at: Option<Instant>,
 }
 
 struct Device {
@@ -329,6 +331,7 @@ impl DeviceRegistry {
                         field_observed_at: BTreeMap::new(),
                         record,
                         diagnostics: Diagnostics::default(),
+                        diagnostics_published_at: None,
                     }),
                     transport: AsyncMutex::new(None),
                     refresh: AsyncMutex::new(()),

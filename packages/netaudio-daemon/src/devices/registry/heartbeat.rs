@@ -6,8 +6,16 @@ use netaudio_core::heartbeat_connection_health::Topology;
 use serde_json::{Value, json};
 use std::collections::BTreeMap;
 use std::sync::Arc;
+use std::time::Duration;
 use tokio::time::Instant;
 use tokio_util::time::{DelayQueue, delay_queue::Key};
+
+/// Heartbeats can arrive several times a second. Publishing a device's
+/// diagnostics clones and compares its whole record for every event
+/// subscriber and for the journal, which made this the daemon's largest
+/// steady cost, so a heartbeat publishes at most once per interval. Every
+/// heartbeat still updates the diagnostics themselves.
+const DIAGNOSTICS_PUBLISH_INTERVAL: Duration = Duration::from_secs(1);
 
 pub struct DiagnosticOptions {
     pub include_clock: bool,
@@ -125,7 +133,13 @@ impl DeviceRegistry {
         state
             .field_observed_at
             .insert("last_seen".to_owned(), packet.received_monotonic);
-        self.publish_diagnostics(&mut state, online_changed)?;
+        let due = state.diagnostics_published_at.is_none_or(|published| {
+            packet.received_monotonic.saturating_duration_since(published)
+                >= DIAGNOSTICS_PUBLISH_INTERVAL
+        });
+        if online_changed || due {
+            self.publish_diagnostics(&mut state, online_changed)?;
+        }
         Ok(Some(state.record.key.clone()))
     }
 
@@ -207,6 +221,7 @@ impl DeviceRegistry {
                 .unwrap_or(Value::Null),
         );
         let now = Instant::now();
+        state.diagnostics_published_at = Some(now);
 
         for (field, value) in &fields {
             state.record.properties.insert(field.clone(), value.clone());
