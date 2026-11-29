@@ -214,7 +214,7 @@ pub async fn run(
                 .context("daemon.level_history must be true or false")
         })
         .transpose()?
-        .unwrap_or(true);
+        .unwrap_or(false);
     let history_store = crate::monitoring::level_history::store::HistoryStore::open(
         &configuration.level_history_path()?,
         Arc::clone(&devices.metering.history),
