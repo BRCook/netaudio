@@ -40,7 +40,7 @@ A receiver always uses a matching multicast flow when one exists. To move channe
 
 - **Unicast flows** keep the settings they were created with. Remove the subscriptions and add them again to rebuild the flows with new values.
 - **Multicast flows** pick up a new frames-per-packet value on some devices, including the Behringer WING. The WING removes any multicast flow whose packets would no longer fit, and its receivers move to unicast.
-- **Device latency** on the **Config** page sets the unicast and received latency, and also sets their frames per packet to 4. Set frames per packet again in this table afterwards.
+- **Device latency** on the **Config** page sets the unicast and received latency. Frames per packet keep their values.
 
 ## Packet size and packet rate
 

@@ -39,10 +39,14 @@ pub fn parse_audio_configuration_request(data: &[u8]) -> Option<AudioConfigurati
     })
 }
 
+/// Offset of the first latency value in a latency request: the 8-byte header,
+/// the reserved word, the count and stride, and two directory entries.
+const LATENCY_VALUE_OFFSET: usize = 8 + 2 + 2 + 2 * 4;
+
 pub fn parse_set_latency_request(data: &[u8]) -> Option<u32> {
     use crate::bytes::{read_u16, read_u32};
 
-    let latency_ns = read_u32(data, 10 + LATENCY_SET_PREAMBLE.len())?;
+    let latency_ns = read_u32(data, LATENCY_VALUE_OFFSET)?;
     let canonical = build_set_latency_for_protocol(
         read_u16(data, 0)?,
         f64::from(latency_ns) / 1_000_000.0,
@@ -80,15 +84,25 @@ pub fn build_set_latency_for_protocol(
     latency_milliseconds: f64,
     message_id: u16,
 ) -> Result<Vec<u8>, NetaudioError> {
+    use super::performance::{PropertyValue, property_write_body};
+
     require_latency_protocol(protocol_id)?;
     let latency_ns = crate::latency_configuration::requested_nanoseconds(latency_milliseconds)?;
-    let latency_bytes = latency_ns.to_be_bytes();
 
+    // Writes the unicast and receive latency. Frames per packet belong to the
+    // unicast and receive flow performance settings.
     let mut payload = Vec::new();
     payload.extend_from_slice(&0u16.to_be_bytes());
-    payload.extend_from_slice(&LATENCY_SET_PREAMBLE);
-    payload.extend_from_slice(&latency_bytes);
-    payload.extend_from_slice(&latency_bytes);
+    payload.extend_from_slice(&property_write_body(&[
+        (
+            PROPERTY_UNICAST_CONFIGURED_LATENCY_NS,
+            PropertyValue::ReferencedU32(latency_ns),
+        ),
+        (
+            PROPERTY_RX_FLOW_LATENCY_NS,
+            PropertyValue::ReferencedU32(latency_ns),
+        ),
+    ])?);
 
     build_control_packet_for_protocol(
         protocol_id,
