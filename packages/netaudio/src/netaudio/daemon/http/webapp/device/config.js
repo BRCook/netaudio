@@ -471,7 +471,7 @@ const FLOW_PERFORMANCE_ROWS = [
     id: "unicast",
     label: () => t("Unicast, sent"),
     latencyHint: () => t("The lowest latency a receiver can use for this device's unicast flows."),
-    framesHint: () => t("Receivers choose the frames per packet of the unicast flows they receive."),
+    framesHint: () => t("The fewest frames per packet a receiver can use for this device's unicast flows."),
     operation: "unicast_performance",
     latencyProperty: "33285",
     framesProperty: "529",
@@ -481,7 +481,7 @@ const FLOW_PERFORMANCE_ROWS = [
     id: "received",
     label: () => t("Received"),
     latencyHint: () => t("How long this device waits before playing received audio. A sender's higher unicast latency takes precedence."),
-    framesHint: () => t("Frames in each packet of the unicast flows this device receives."),
+    framesHint: () => t("Frames per packet for the unicast flows this device receives, rounded down to a power of two. A sender's higher unicast value takes precedence."),
     operation: "receive_flow_performance",
     latencyProperty: "33537",
     framesProperty: "784",
@@ -594,12 +594,14 @@ function PerformanceStats({ device, rows, typed }) {
     if (row.id === "unicast") continue;
     const framesPerPacket = typedNumber(typed, `${row.id}.frames`, storedNumber(stored, row.framesProperty));
     if (row.id === "received") {
+      // Unicast flows use the receiver's value rounded down to a power of two.
       const channels = typedNumber(typed, `${row.id}.channels`, storedNumber(stored, row.channels.property));
-      lines.push({ key: row.id, label: row.label(), channels, stats: flowStats({ channels, framesPerPacket, sampleRate, bitsPerSample }) });
+      const used = framesPerPacket >= 1 ? 2 ** Math.floor(Math.log2(framesPerPacket)) : null;
+      lines.push({ key: row.id, label: row.label(), channels, requested: framesPerPacket, used, stats: flowStats({ channels, framesPerPacket: used, sampleRate, bitsPerSample }) });
     } else {
       const counts = multicastChannelCounts(device);
       for (const channels of counts.length ? counts : [null]) {
-        lines.push({ key: `${row.id}-${channels}`, label: row.label(), channels, stats: flowStats({ channels, framesPerPacket, sampleRate, bitsPerSample }) });
+        lines.push({ key: `${row.id}-${channels}`, label: row.label(), channels, requested: framesPerPacket, used: framesPerPacket, stats: flowStats({ channels, framesPerPacket, sampleRate, bitsPerSample }) });
       }
     }
   }
@@ -614,6 +616,7 @@ function PerformanceStats({ device, rows, typed }) {
           <tr>
             <th>${t("Flows")}</th>
             <th>${t("Channels")}</th>
+            <th>${t("Frames per packet")}</th>
             <th>${t("Packetization delay")}</th>
             <th>${t("Packets per second, per flow")}</th>
             <th>${t("Packet size, per flow")}</th>
@@ -621,12 +624,13 @@ function PerformanceStats({ device, rows, typed }) {
           </tr>
         </thead>
         <tbody>
-          ${shown.map(({ key, label, channels, stats }) => {
+          ${shown.map(({ key, label, channels, requested, used, stats }) => {
             const over = stats.packetBytes !== null && stats.packetBytes > MTU_BYTES;
             const near = stats.packetBytes !== null && !over && stats.packetBytes > MTU_WARNING_BYTES;
             return html`<tr key=${key}>
               <th scope="row">${label}</th>
               <td>${channels ?? "–"}</td>
+              <td>${requested === used ? used : `${requested} → ${used}`}</td>
               <td>${number(stats.delayMilliseconds, 2)} ms</td>
               <td>${number(stats.packetsPerSecond, 0)}</td>
               <td class=${over || near ? "text-error font-semibold" : ""}>
