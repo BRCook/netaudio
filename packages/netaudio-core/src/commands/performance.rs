@@ -265,14 +265,6 @@ pub(crate) fn unicast_performance_properties(
             PROPERTY_UNICAST_CONFIGURED_FRAMES_PER_PACKET,
             PropertyValue::InlineU16(frames_per_packet),
         ),
-        (
-            PROPERTY_RX_FLOW_LATENCY_NS,
-            PropertyValue::ReferencedU32(latency_ns),
-        ),
-        (
-            PROPERTY_RX_FLOW_FRAMES_PER_PACKET,
-            PropertyValue::InlineU16(frames_per_packet),
-        ),
     ] {
         if supported_property_ids.contains(&property_id) {
             properties.push((property_id, value));

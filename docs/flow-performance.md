@@ -20,7 +20,7 @@ You'll find the settings on a device's **Config** page under **Flow performance*
 
 **Apply** writes the row's values to the device and reads them back. The result is **Verified** when the device stored what you entered, and **Contradicted** when it stored something else. A device can refuse a value inside the range it reports; the WING, for example, keeps its multicast latency at or above its unicast latency.
 
-Applying the **Unicast, sent** row also sets the **Received** latency and frames per packet to the same values.
+Each row changes only its own settings.
 
 ## Which device decides what
 
