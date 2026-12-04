@@ -20,19 +20,27 @@ You'll find the settings on a device's **Config** page under **Flow performance*
 
 **Apply** writes the row's values to the device and reads them back. The result is **Verified** when the device stored what you entered, and **Contradicted** when it stored something else. A device can refuse a value inside the range it reports; the WING, for example, keeps its multicast latency at or above its unicast latency.
 
-Each row changes only its own settings.
+Each row changes only the settings in that row.
 
 ## Which device decides what
 
-A **multicast flow** belongs to the device that sends it:
+| Setting | Set on | Effect |
+|---|---|---|
+| Multicast latency | Sender | Sent with each multicast flow |
+| Multicast frames per packet | Sender | Packet size of the multicast flows it sends |
+| Unicast latency | Sender | The lowest latency a receiver can use for this sender's unicast flows |
+| Unicast frames per packet | Sender | Packet size of the unicast flows it sends |
+| Received latency | Receiver | How long the receiver waits before playing audio out |
+| Received frames per packet | Receiver | A value the device stores for received flows; its effect isn't known |
+| Channels per unicast flow | Receiver | How many channels each unicast flow carries |
 
-- The channels are set when the flow is created.
-- The latency and frames per packet come from the sender's **Multicast, sent** row.
+A unicast flow uses the higher of the receiver's **Received** latency and the sender's **Unicast** latency. With the sender at 5 ms and the receiver at 3 ms, the flow runs at 5 ms, and the reverse also gives 5 ms.
 
-A **unicast flow** is set up by the receiver when it subscribes to channels on another device:
+A **multicast flow** belongs to the device that sends it. Its channels are set when the flow is created.
 
-- The receiver's **Channels per unicast flow** sets how many channels each flow carries. Dante devices use 4 by default.
-- The sender's **Unicast, sent** row sets the frames per packet. This follows from what the sender advertises to receivers; it hasn't been confirmed on the wire for every device.
+A **unicast flow** is set up by the receiver when it subscribes to channels on another device. The sender provides each flow with the channel count the receiver asks for. Dante devices ask for 4 by default.
+
+The sender's unicast frames per packet setting is expected to set the packet size of its unicast flows. This follows from what the sender advertises to receivers and hasn't been confirmed on the wire.
 
 A receiver always uses a matching multicast flow when one exists. To move channels from multicast to unicast, delete the multicast flows on the sender.
 
@@ -40,7 +48,7 @@ A receiver always uses a matching multicast flow when one exists. To move channe
 
 - **Unicast flows** keep the settings they were created with. Remove the subscriptions and add them again to rebuild the flows with new values.
 - **Multicast flows** pick up a new frames-per-packet value on some devices, including the Behringer WING. The WING removes any multicast flow whose packets would no longer fit, and its receivers move to unicast.
-- **Device latency** on the **Config** page sets the unicast and received latency. Frames per packet keep their values.
+- **Device latency** appears on the **Config** page only for devices without this table. It sets the unicast and received latency together.
 
 ## Packet size and packet rate
 

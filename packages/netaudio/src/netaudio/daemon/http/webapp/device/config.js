@@ -438,7 +438,7 @@ export function DeviceConfigSection({ device }) {
         <${RenameControl} device=${device} requestName=${requestName} />
         <${SampleRateControl} device=${device} requestName=${requestName} />
         <${EncodingControl} device=${device} requestName=${requestName} />
-        <${LatencyControl} device=${device} />
+        ${flowPerformanceLatencyWritable(device) ? null : html`<${LatencyControl} device=${device} />`}
         <${PullupControl} device=${device} requestName=${requestName} />
       <//>
       <${ClockingControls} device=${device} requestName=${requestName} />
@@ -458,6 +458,8 @@ const FLOW_PERFORMANCE_ROWS = [
   {
     id: "multicast",
     label: () => t("Multicast, sent"),
+    latencyHint: () => t("Sent with each multicast flow from this device."),
+    framesHint: () => t("Frames in each packet of the multicast flows this device sends."),
     operation: "transmit_flow_performance",
     latencyProperty: "33284",
     framesProperty: "528",
@@ -468,6 +470,8 @@ const FLOW_PERFORMANCE_ROWS = [
   {
     id: "unicast",
     label: () => t("Unicast, sent"),
+    latencyHint: () => t("The lowest latency a receiver can use for this device's unicast flows."),
+    framesHint: () => t("Frames in each packet of the unicast flows this device sends."),
     operation: "unicast_performance",
     latencyProperty: "33285",
     framesProperty: "529",
@@ -476,6 +480,8 @@ const FLOW_PERFORMANCE_ROWS = [
   {
     id: "received",
     label: () => t("Received"),
+    latencyHint: () => t("How long this device waits before playing received audio. A sender's higher unicast latency takes precedence."),
+    framesHint: () => t("Stored by this device for the flows it receives."),
     operation: "receive_flow_performance",
     latencyProperty: "33537",
     framesProperty: "784",
@@ -485,10 +491,20 @@ const FLOW_PERFORMANCE_ROWS = [
     channels: {
       operation: "receive_flow_default_slots",
       property: "771",
+      hint: () => t("Channels in each unicast flow this device receives. Applies when subscriptions are made again."),
       apply: (device, channels) => api.setReceiveFlowDefaultSlots(device, channels),
     },
   },
 ];
+
+// Devices with a writable unicast or received latency set latency in the flow
+// performance table; Device latency is shown only for the others.
+function flowPerformanceLatencyWritable(device) {
+  return (
+    performanceOperationWritable(device, "unicast_performance") ||
+    performanceOperationWritable(device, "receive_flow_performance")
+  );
+}
 
 function PerformanceControls({ device, requestName }) {
   const rows = FLOW_PERFORMANCE_ROWS.filter(
@@ -526,7 +542,7 @@ function storedNumber(values, property) {
   return Number.isFinite(values?.[property]) ? values[property] : null;
 }
 
-function PerformanceInput({ inputRef, current, minimum, maximum, step, label, disabled }) {
+function PerformanceInput({ inputRef, current, minimum, maximum, step, label, hint, disabled }) {
   // The field starts at the device's current value and keeps what is typed
   // while the page refreshes; the line below it always shows the device's value.
   return html`
@@ -540,6 +556,7 @@ function PerformanceInput({ inputRef, current, minimum, maximum, step, label, di
       defaultValue=${current ?? ""}
       disabled=${disabled}
       aria-label=${label}
+      title=${hint}
     />
     <div class="text-xs opacity-70">
       ${current === null ? "" : t("Now {value}", { value: current })}
@@ -604,6 +621,7 @@ function PerformanceRow({ device, requestName, row }) {
           maximum=${latencyMaximum}
           step="0.01"
           label=${t("{setting} latency", { setting: label })}
+          hint=${row.latencyHint()}
           disabled=${!writable}
         />
       </td>
@@ -615,6 +633,7 @@ function PerformanceRow({ device, requestName, row }) {
           maximum=${framesMaximum}
           step="1"
           label=${t("{setting} frames per packet", { setting: label })}
+          hint=${row.framesHint()}
           disabled=${!writable}
         />
       </td>
@@ -627,6 +646,7 @@ function PerformanceRow({ device, requestName, row }) {
               maximum=${null}
               step="1"
               label=${t("Channels per unicast flow")}
+              hint=${row.channels.hint()}
               disabled=${!channelsWritable}
             />`
           : null}
