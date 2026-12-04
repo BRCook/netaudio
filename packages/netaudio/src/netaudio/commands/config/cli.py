@@ -927,7 +927,7 @@ def ptpv2(
 ):
     """Get or set the PTPv2 multicast clock port, independent of AES67 mode.
 
-    Some devices, such as the Behringer WING, do not keep this setting across a reboot.
+    Some devices do not keep this setting across a reboot.
     """
     run_command(run_ptpv2, enabled, all_devices, device_identifiers=selected_device_identifiers())
 

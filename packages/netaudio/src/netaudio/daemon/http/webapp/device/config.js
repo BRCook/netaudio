@@ -241,8 +241,8 @@ const PORT_CLOCK_FIELDS = [
   ["peer_delay_interval", t("Peer-delay interval (log seconds)"), -128, 127],
 ];
 
-// The aggregate PTPv1 unicast setting, or, when the device reports none (the
-// WING leaves it unset because its disabled unicast port has no value), the
+// The aggregate PTPv1 unicast setting, or, when the device reports none (some
+// devices leave it unset because a disabled unicast port has no value), the
 // value every PTPv1 port that reports one agrees on.
 function ptpv1UnicastCurrent(clock) {
   if (typeof clock?.aggregate_ptpv1_unicast_delay_requests === "boolean")
@@ -541,9 +541,8 @@ function PerformanceControls({ device, requestName }) {
   `;
 }
 
-// Header sizes for a native Dante audio packet: the Dante audio header (9 bytes,
-// measured on a Behringer WING), UDP, IPv4, and the Ethernet header with its
-// frame check sequence.
+// Header sizes for a native Dante audio packet: the 9-byte Dante audio header,
+// UDP, IPv4, and the Ethernet header with its frame check sequence.
 const DANTE_AUDIO_HEADER_BYTES = 9;
 const UDP_HEADER_BYTES = 8;
 const IP_HEADER_BYTES = 20;

@@ -284,7 +284,7 @@ pub fn plan_create(input: &FlowCreateRequest) -> FlowCommandPlan {
         .as_ref()
         .and_then(Value::as_u64)
         .map(|word| {
-            // ARC 2.8.12 (0x280C) devices such as the Behringer WING Dante card
+            // Some ARC 2.8.12 (0x280C) devices
             // report capability word 0x0ff9 (bit 0x1000 clear), yet Dante
             // Controller authors their transmit flows with the segmented,
             // device-allocated form. A captured exchange shows the request is
@@ -450,8 +450,8 @@ pub fn delete_authoring_family(capability_word: u64) -> &'static str {
     }
 }
 
-/// Transmit-flow authoring family for a device. ARC 2.8.12 (0x280C) WING
-/// Dante cards report capability word 0x0ff9 (bit 0x1000 clear) yet are
+/// Transmit-flow authoring family for a device. Some ARC 2.8.12 (0x280C)
+/// devices report capability word 0x0ff9 (bit 0x1000 clear) yet are
 /// authored and deleted with the segmented form, as captured from Dante
 /// Controller, so 0x280C always selects the segmented family.
 pub fn transmit_flow_authoring_family(

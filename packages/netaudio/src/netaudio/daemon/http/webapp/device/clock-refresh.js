@@ -7,7 +7,7 @@ import { isEnrolled } from "./managed.js";
 // hide clock details.
 const CLOCK_REFRESH_INTERVAL_MS = 3000;
 
-// Some devices (the Behringer WING) publish clock status only when asked. Keep
+// Some devices publish clock status only when asked. Keep
 // it fresh while a view that shows clock details is on screen, instead of
 // letting those details disappear between manual refreshes.
 export function useClockRefresh(device, requestName) {

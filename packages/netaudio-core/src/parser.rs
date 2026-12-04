@@ -109,7 +109,7 @@ pub fn flow_authoring_capabilities(capability_word: u16) -> FlowAuthoringCapabil
 
 /// Transmit-flow authoring profile for a device whose advertised ARC protocol
 /// is known. Matches `flow_plan::transmit_flow_authoring_family`, so ARC 2.8.12
-/// (0x280C) devices such as the Behringer WING (capability word 0x0ff9) are
+/// (0x280C) devices reporting capability word 0x0ff9 are
 /// offered the segmented, media-local form their planner requires.
 pub fn transmit_flow_authoring_profile(
     capability_word: u16,

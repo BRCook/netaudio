@@ -17,7 +17,7 @@ NetAudio discovers, routes, configures and monitors Dante network audio devices 
 | Let CLI status readbacks (clock, sample rate, encoding, lock) work while the daemon is running | CLI |
 | Choose the address the HTTP API listens on (`--listen`), for example loopback only | Daemon |
 | Advertise the daemon over mDNS as `netaudio-<hostname>.local`, so it never collides with the machine's own `<hostname>.local` | Daemon |
-| Change Dante redundancy (Switched, Redundant, Separated) on devices that offer it as a list of modes, such as the WING | CLI and web UI |
+| Change Dante redundancy (Switched, Redundant, Separated) on devices that offer it as a list of modes | CLI and web UI |
 | Switch PTPv2 delay requests between multicast and unicast | Web UI and API |
 | Flow performance table: latency, frames per packet and channels per unicast flow, for sent and received flows ([documentation](docs/flow-performance.md)) | Web UI |
 | Create several multicast flows at once (`flow create-batch`, Channels per flow) | CLI and web UI |
@@ -168,6 +168,6 @@ The event journal on disk keeps the newest 100,000 events, and deletes older one
 
 ## Background
 
-NetAudio is an independent interoperability project and is not affiliated with or endorsed by Audinate. It grew out of packet capture replay and modification experiments first written up in a [Gearspace discussion](https://gearspace.com/board/music-computers/1221989-dante-routing-without-dante-controller-possible.html). The original project is by Chris Ritsen. This fork's additions were developed and tested against a Behringer WING Compact with Dante firmware 4.2.9.4.
+NetAudio is an independent interoperability project and is not affiliated with or endorsed by Audinate. It grew out of packet capture replay and modification experiments first written up in a [Gearspace discussion](https://gearspace.com/board/music-computers/1221989-dante-routing-without-dante-controller-possible.html). The original project is by Chris Ritsen. This fork's additions were developed and tested against Dante devices using ARC 2.8.12 (0x280C), with Dante firmware 4.2.9.4.
 
 The original NetAudio is released into the public domain under the Unlicense ([LICENSE-UPSTREAM](LICENSE-UPSTREAM)). This fork, like Virgil and Headhunter, is released under the GNU Affero General Public License version 3 or later; see [LICENSE](LICENSE).

@@ -777,7 +777,7 @@ async def delete_transmit_flow(device, flow_id: int) -> FlowOperationResult:
             if fresh_authoring is not None
             else None
         )
-        # ARC 2.8.12 (0x280C) WING cards report capability word 0x0ff9 but are
+        # Some ARC 2.8.12 (0x280C) devices report capability word 0x0ff9 but are
         # deleted with the segmented form (matches the core's planner).
         if fresh_authoring is not None and fresh_authoring[1] == PROTOCOL_ARC_280C:
             fresh_family = "segmented"

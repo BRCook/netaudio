@@ -109,8 +109,8 @@ impl DeviceRecord {
     pub fn advertised(&self) -> bool {
         // A device that has advertised its control (ARC) service is only present
         // while that service is. Its CMC record can outlive it long after the
-        // device powers off without withdrawing its announcements (a WING's
-        // lingered for minutes), which otherwise kept it shown as connected.
+        // device powers off without withdrawing its announcements, sometimes
+        // for minutes, which would otherwise keep it shown as connected.
         let control_advertised = self
             .properties
             .get("control_service_advertised")
@@ -427,7 +427,7 @@ impl DeviceRecord {
         );
 
         // AES67 support normally comes from the platform (Dante model) record.
-        // Devices that never answer that query, such as the Behringer WING, still
+        // Devices that never answer that query still
         // list the AES67 setting in their property directory, so treat that as
         // support until a platform record reports otherwise.
         if directory.aes67_configured_property_advertised

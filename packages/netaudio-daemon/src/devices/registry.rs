@@ -575,7 +575,7 @@ impl DeviceRegistry {
 
                 // Reading encoding status is harmless even where encoding is not
                 // configurable, and it is the only encoding source for devices
-                // whose channel metadata omits supported encodings (the WING).
+                // whose channel metadata omits supported encodings.
                 let encoding_unknown = matches!(query, StatusQuery::Encoding)
                     && state
                         .record
@@ -584,7 +584,7 @@ impl DeviceRegistry {
                         .is_none_or(Value::is_null);
 
                 // Settings writes need a known lock state. Devices that never answer
-                // the platform query (the WING) still answer the lock status probe,
+                // the platform query still answer the lock status probe,
                 // so read it whenever the refresh has left the lock state unknown.
                 if matches!(query, StatusQuery::Lock)
                     && state

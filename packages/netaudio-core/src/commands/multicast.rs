@@ -60,7 +60,7 @@ pub fn build_create_multicast_flow_2809(
 
 /// Encode the segmented transmitter allocation request for an ARC revision
 /// observed to share the ARC 2.8.9 layout. ARC 2.8.12 (0x280C) is
-/// capture-backed by a Dante Controller exchange with a Behringer WING.
+/// capture-backed by a Dante Controller exchange with an ARC 2.8.12 device.
 pub fn build_create_multicast_flow_for_protocol(
     protocol_id: u16,
     specification: &MulticastFlow2809<'_>,

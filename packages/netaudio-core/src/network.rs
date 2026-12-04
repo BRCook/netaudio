@@ -215,7 +215,7 @@ pub enum DanteRedundancyMode {
     Switched,
     Redundant,
     SplitRedundant,
-    /// The Behringer WING's third switch-configuration choice ("Separated").
+    /// The third switch-configuration choice some devices offer ("Separated").
     Separated,
 }
 

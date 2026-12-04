@@ -18,7 +18,7 @@ You'll find the settings on a device's **Config** page under **Flow performance*
 | **Unicast, sent** | Unicast flows the device sends | Latency, frames per packet |
 | **Received** | Flows the device receives | Latency, frames per packet, channels per unicast flow |
 
-**Apply** writes the row's values to the device and reads them back. The result is **Verified** when the device stored what you entered, and **Contradicted** when it stored something else. A device can refuse a value inside the range it reports; the WING, for example, keeps its multicast latency at or above its unicast latency.
+**Apply** writes the row's values to the device and reads them back. The result is **Verified** when the device stored what you entered, and **Contradicted** when it stored something else. A device can refuse a value inside the range it reports; some devices keep their multicast latency at or above their unicast latency.
 
 Each row changes only the settings in that row.
 
@@ -56,9 +56,9 @@ A unicast flow whose packets would be larger than the MTU stays silent: the send
 
 A receiver always uses a matching multicast flow when one exists. To move channels from multicast to unicast, delete the multicast flows on the sender.
 
-### Behringer WING
+### Channels per unicast flow
 
-On a WING sending unicast flows at 16 frames per packet:
+Senders limit how many channels a unicast flow can carry. One tested sender, at 16 frames per packet:
 
 | Channels per flow | Result |
 |---|---|
@@ -91,7 +91,7 @@ The packet size of unicast flows is chosen by the receiver; their stats appear o
 ## When changes take effect
 
 - **Unicast flows** keep the settings they were created with. Remove the subscriptions and add them again to rebuild the flows with new values.
-- **Multicast flows** pick up a new frames-per-packet value on some devices, including the Behringer WING. The WING removes any multicast flow whose packets would no longer fit, and its receivers move to unicast.
+- **Multicast flows** pick up a new frames-per-packet value on some devices. Those devices remove any multicast flow whose packets would no longer fit, and its receivers move to unicast.
 - **Device latency** appears on the **Config** page only for devices without this table. It sets the unicast and received latency together.
 
 ## Packet size and packet rate

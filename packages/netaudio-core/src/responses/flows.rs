@@ -163,7 +163,7 @@ pub fn parse_transmitter_flow_status_page(response: &[u8]) -> Option<Transmitter
     let envelope = validate_response_envelope(
         response,
         &modern_arc_protocol_opcodes(OPCODE_QUERY_TX_FLOWS_2809),
-        // Devices page long flow lists (a Behringer WING sends 12 per page) and
+        // Devices page long flow lists (12 records per page, for example) and
         // mark every page but the last with "more pages".
         &[RESULT_CODE_SUCCESS, crate::protocol::RESULT_CODE_MORE_PAGES],
     )?;
@@ -186,7 +186,7 @@ pub fn parse_transmitter_flow_status_page(response: &[u8]) -> Option<Transmitter
             parse_transmitter_flow_status_record(response, record_pointer)
         },
     )?;
-    // ARC 2.8.12 (0x280C) Behringer WING Dante cards report 16 transmit flow
+    // Some ARC 2.8.12 (0x280C) devices report 16 transmit flow
     // slots but number their flows by media-local identifier (Dante Controller
     // allocates 32, 31, ...), so global identifiers can exceed the slot count.
     let bounded_flow_identifiers = envelope.protocol_id != crate::protocol::PROTOCOL_ARC_280C;

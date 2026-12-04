@@ -13,8 +13,8 @@ use std::sync::Arc;
 use std::time::Duration;
 use tokio::time::{Instant, timeout_at};
 
-// Long enough for devices that take a moment to list a new flow (the Behringer
-// WING sometimes does when flows are created back to back).
+// Long enough for devices that take a moment to list a new flow, for example
+// when flows are created back to back.
 const READBACK_WINDOW: Duration = Duration::from_secs(10);
 const READBACK_RETRY_INTERVAL: Duration = Duration::from_millis(500);
 

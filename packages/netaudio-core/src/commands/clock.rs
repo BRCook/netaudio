@@ -102,7 +102,7 @@ impl ClockControl {
                 && caps & 0x0200 == 0,
             aggregate_ptpv1_unicast_delay_requests: rev >= 0x071f && caps & 0x0200 != 0,
             // Enabling the PTPv2 multicast port with a 0x073a control record is
-            // confirmed on a Behringer WING reporting clock status 0x0738.
+            // confirmed on a device reporting clock status 0x0738.
             ptpv2_enabled: rev >= 0x0738,
             // Same extended record and evidence threshold as ptpv2_enabled.
             aggregate_ptpv2_unicast_delay_requests: rev >= 0x0738,

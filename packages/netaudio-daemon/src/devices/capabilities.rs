@@ -78,7 +78,7 @@ pub fn operation(record: &Value, operation: &str) -> Result<Availability> {
         facts["read_only_source"] = record["redundancy_read_only_source"].clone();
         facts["redundancy"] = json!({"state": record["dante_redundancy"]});
 
-        // Devices such as the Behringer WING clear the switch-redundancy capability
+        // Some devices clear the switch-redundancy capability
         // bit, yet list their redundancy modes in a switch-configuration choice
         // table and accept choice writes, as Dante Controller does. A choice table
         // offering at least two named modes is treated as a writable setting. The

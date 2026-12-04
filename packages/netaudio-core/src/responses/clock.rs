@@ -490,8 +490,8 @@ pub fn parse_ptp_clock_status(data: &[u8]) -> Option<PtpClockStatus> {
             port.interface_record = Some(properties.raw_record.clone());
         }
     }
-    // Only ports that report the setting are compared: the WING leaves it
-    // unreported on its disabled PTPv1 unicast port.
+    // Only ports that report the setting are compared: some devices leave it
+    // unreported on a disabled PTPv1 unicast port.
     let ptpv1_unicast: Vec<bool> = ports
         .iter()
         .filter(|p| p.ptp_version == 1)
@@ -502,8 +502,8 @@ pub fn parse_ptp_clock_status(data: &[u8]) -> Option<PtpClockStatus> {
             s.aggregate_ptpv1_unicast_delay_requests = Some(first);
         }
     }
-    // The WING leaves the setting unreported on its disabled PTPv2 unicast port,
-    // so only ports that report it are compared.
+    // Some devices leave the setting unreported on a disabled PTPv2 unicast
+    // port; only ports that report it are compared.
     let ptpv2_unicast: Vec<bool> = ports
         .iter()
         .filter(|p| p.ptp_version == 2)
