@@ -29,20 +29,43 @@ Each row changes only the settings in that row.
 | Multicast latency | Sender | Sent with each multicast flow |
 | Multicast frames per packet | Sender | Packet size of the multicast flows it sends |
 | Unicast latency | Sender | The lowest latency a receiver can use for this sender's unicast flows |
-| Unicast frames per packet | Sender | Packet size of the unicast flows it sends |
+| Unicast frames per packet | Sender | No effect on packet size on the WING; receivers choose the frames per packet |
 | Received latency | Receiver | How long the receiver waits before playing audio out |
-| Received frames per packet | Receiver | A value the device stores for received flows; its effect isn't known |
+| Received frames per packet | Receiver | Packet size of the unicast flows it receives |
 | Channels per unicast flow | Receiver | How many channels each unicast flow carries |
 
 A unicast flow uses the higher of the receiver's **Received** latency and the sender's **Unicast** latency. With the sender at 5 ms and the receiver at 3 ms, the flow runs at 5 ms, and the reverse also gives 5 ms.
 
 A **multicast flow** belongs to the device that sends it. Its channels are set when the flow is created.
 
-A **unicast flow** is set up by the receiver when it subscribes to channels on another device. The sender provides each flow with the channel count the receiver asks for. Dante devices ask for 4 by default.
+A **unicast flow** is set up by the receiver when it subscribes to channels on another device. The receiver asks for a channel count and a frames-per-packet value, and the sender provides them:
 
-The sender's unicast frames per packet setting is expected to set the packet size of its unicast flows. This follows from what the sender advertises to receivers and hasn't been confirmed on the wire.
+- With the sender at 8 frames per packet and the receiver at 16, the packets carry 16 frames.
+- Dante devices ask for 4 channels per flow by default.
+
+A unicast flow whose packets would be larger than the MTU doesn't start. The sender sends empty packets in place of audio, and the receiver plays silence. For example, 16 channels at 32 frames per packet needs 1,536 bytes of audio, more than a 1,500-byte packet holds.
 
 A receiver always uses a matching multicast flow when one exists. To move channels from multicast to unicast, delete the multicast flows on the sender.
+
+## Stats
+
+Under the table, **Stats** shows what the frames per packet you've entered mean for each flow, before you apply them:
+
+| Column | Calculation |
+|---|---|
+| Packetization delay | frames per packet ÷ sample rate |
+| Packets per second, per flow | sample rate ÷ frames per packet |
+| Packet size, per flow | channels × bytes per sample × frames per packet + 37 bytes of headers |
+| Mbit/s per flow | (packet size + 18) × packets per second × 8 |
+
+Packet sizes over 1,400 bytes show in red, with a note when they exceed the 1,500-byte MTU.
+
+The table has a line for each kind of flow it can calculate:
+
+- **Received**: the row's channels per unicast flow and frames per packet.
+- **Multicast, sent**: one line for each channel count among the device's multicast flows.
+
+Receivers choose the packet size of unicast flows; their stats appear on the receiving device.
 
 ## When changes take effect
 
@@ -58,7 +81,9 @@ For a flow of `channels` channels at `bytes` bytes per sample (2 for 16-bit, 3 f
 - Packets per second = sample rate ÷ frames per packet
 - Packing delay = frames per packet ÷ sample rate
 
-The audio in each packet has to fit in a standard Ethernet frame: about 1,400 bytes once headers are added. Devices refuse or remove flows that don't fit.
+Each packet carries a 9-byte Dante audio header, an 8-byte UDP header and a 20-byte IP header. With the standard 1,500-byte MTU, a packet holds up to 1,463 bytes of audio. Devices refuse or remove flows that don't fit.
+
+On the wire, each packet adds an 18-byte Ethernet header and checksum. A flow of 16 channels at 16 frames per packet sends 805-byte packets, 823 bytes on the wire, 3,000 times a second: 19.8 Mbit/s.
 
 Packing delay is the first part of the latency. The rest is the time packets spend crossing the network, plus variation in that time. The receiver's latency setting has to cover all of it, with a margin for the worst moments.
 
@@ -79,7 +104,7 @@ For a given packet size, more channels per flow with fewer frames per packet kee
 ## Choosing values
 
 1. Pick the frames per packet from the latency you need. Packing delay should be a small part of the receive latency.
-2. Fill packets: choose channels per flow that put 700 to 1,400 bytes of audio in each packet.
+2. Fill packets: choose channels per flow that put 700 to 1,400 bytes of audio in each packet. The **Stats** table shows the result as you type.
 3. Set the receive latency above the highest latency the receivers report, with a margin. A wireless link needs more margin than a cable.
 4. Rebuild the subscriptions, then check the receiver's flows and late packets.
 
@@ -98,10 +123,10 @@ netaudio -n DEVICE device config receive-flow-default-slots CHANNELS
 
 To send 64 channels from `ConsoleA` to `ConsoleB` as four unicast flows at 3 ms:
 
-1. Set the sender's unicast frames per packet:
+1. Set the receiver's latency and frames per packet:
 
    ```bash
-   netaudio -n ConsoleA device config unicast-performance 3000 16
+   netaudio -n ConsoleB device config receive-flow-performance 3000 16
    ```
 
 2. Set the receiver's channels per unicast flow:

@@ -471,7 +471,7 @@ const FLOW_PERFORMANCE_ROWS = [
     id: "unicast",
     label: () => t("Unicast, sent"),
     latencyHint: () => t("The lowest latency a receiver can use for this device's unicast flows."),
-    framesHint: () => t("Frames in each packet of the unicast flows this device sends."),
+    framesHint: () => t("Receivers choose the frames per packet of the unicast flows they receive."),
     operation: "unicast_performance",
     latencyProperty: "33285",
     framesProperty: "529",
@@ -481,7 +481,7 @@ const FLOW_PERFORMANCE_ROWS = [
     id: "received",
     label: () => t("Received"),
     latencyHint: () => t("How long this device waits before playing received audio. A sender's higher unicast latency takes precedence."),
-    framesHint: () => t("Stored by this device for the flows it receives."),
+    framesHint: () => t("Frames in each packet of the unicast flows this device receives."),
     operation: "receive_flow_performance",
     latencyProperty: "33537",
     framesProperty: "784",
@@ -512,6 +512,8 @@ function PerformanceControls({ device, requestName }) {
       performanceOperationWritable(device, row.operation) ||
       (row.channels && performanceOperationWritable(device, row.channels.operation)),
   );
+  const [typed, setTyped] = useState({});
+  const onTyped = (rowId, field, value) => setTyped((previous) => ({ ...previous, [`${rowId}.${field}`]: value }));
   if (!rows.length) return null;
   return html`
     <${Panel}
@@ -530,11 +532,114 @@ function PerformanceControls({ device, requestName }) {
             </tr>
           </thead>
           <tbody>
-            ${rows.map((row) => html`<${PerformanceRow} key=${row.id} device=${device} requestName=${requestName} row=${row} />`)}
+            ${rows.map((row) => html`<${PerformanceRow} key=${row.id} device=${device} requestName=${requestName} row=${row} onTyped=${onTyped} />`)}
           </tbody>
         </table>
       </div>
+      <${PerformanceStats} device=${device} rows=${rows} typed=${typed} />
     <//>
+  `;
+}
+
+// Header sizes for a native Dante audio packet: the Dante audio header (9 bytes,
+// measured on a Behringer WING), UDP, IPv4, and the Ethernet header with its
+// frame check sequence.
+const DANTE_AUDIO_HEADER_BYTES = 9;
+const UDP_HEADER_BYTES = 8;
+const IP_HEADER_BYTES = 20;
+const ETHERNET_FRAME_OVERHEAD_BYTES = 18;
+const MTU_BYTES = 1500;
+const MTU_WARNING_BYTES = 1400;
+
+export function flowStats({ channels, framesPerPacket, sampleRate, bitsPerSample }) {
+  if (!(framesPerPacket > 0) || !(sampleRate > 0)) return null;
+  const packetsPerSecond = sampleRate / framesPerPacket;
+  const stats = {
+    delayMilliseconds: (framesPerPacket / sampleRate) * 1000,
+    packetsPerSecond,
+    packetBytes: null,
+    megabitsPerSecond: null,
+  };
+  if (channels > 0 && bitsPerSample > 0) {
+    const audioBytes = channels * (bitsPerSample / 8) * framesPerPacket;
+    stats.packetBytes = audioBytes + DANTE_AUDIO_HEADER_BYTES + UDP_HEADER_BYTES + IP_HEADER_BYTES;
+    stats.megabitsPerSecond = ((stats.packetBytes + ETHERNET_FRAME_OVERHEAD_BYTES) * packetsPerSecond * 8) / 1e6;
+  }
+  return stats;
+}
+
+function typedNumber(typed, key, current) {
+  const value = typed[key];
+  if (value === undefined || value === "") return current;
+  const number = Number(value);
+  return Number.isFinite(number) ? number : null;
+}
+
+function multicastChannelCounts(device) {
+  const flows = Array.isArray(device.transmitter_flows) ? device.transmitter_flows : [];
+  const counts = flows
+    .filter((flow) => String(flow.flow_type || "").toLowerCase() === "multicast")
+    .map((flow) => flow.channel_slot_count ?? flow.transmitter_channel_ids_by_slot?.length)
+    .filter((count) => Number.isInteger(count) && count > 0);
+  return [...new Set(counts)].sort((first, second) => first - second);
+}
+
+function PerformanceStats({ device, rows, typed }) {
+  const sampleRate = Number(device.sample_rate_hz);
+  const bitsPerSample = Number(device.encoding);
+  if (!(sampleRate > 0)) return null;
+  const stored = device.performance_settings || {};
+  const lines = [];
+  for (const row of rows) {
+    if (row.id === "unicast") continue;
+    const framesPerPacket = typedNumber(typed, `${row.id}.frames`, storedNumber(stored, row.framesProperty));
+    if (row.id === "received") {
+      const channels = typedNumber(typed, `${row.id}.channels`, storedNumber(stored, row.channels.property));
+      lines.push({ key: row.id, label: row.label(), channels, stats: flowStats({ channels, framesPerPacket, sampleRate, bitsPerSample }) });
+    } else {
+      const counts = multicastChannelCounts(device);
+      for (const channels of counts.length ? counts : [null]) {
+        lines.push({ key: `${row.id}-${channels}`, label: row.label(), channels, stats: flowStats({ channels, framesPerPacket, sampleRate, bitsPerSample }) });
+      }
+    }
+  }
+  const shown = lines.filter((line) => line.stats);
+  if (!shown.length) return null;
+  const number = (value, digits) => value.toLocaleString(undefined, { maximumFractionDigits: digits });
+  return html`
+    <h3 class="text-sm font-semibold mt-4">${t("Stats")}</h3>
+    <div class="table-wrapper">
+      <table class="data flow-performance-stats">
+        <thead>
+          <tr>
+            <th>${t("Flows")}</th>
+            <th>${t("Channels")}</th>
+            <th>${t("Packetization delay")}</th>
+            <th>${t("Packets per second, per flow")}</th>
+            <th>${t("Packet size, per flow")}</th>
+            <th>${t("Mbit/s per flow")}</th>
+          </tr>
+        </thead>
+        <tbody>
+          ${shown.map(({ key, label, channels, stats }) => {
+            const over = stats.packetBytes !== null && stats.packetBytes > MTU_BYTES;
+            const near = stats.packetBytes !== null && !over && stats.packetBytes > MTU_WARNING_BYTES;
+            return html`<tr key=${key}>
+              <th scope="row">${label}</th>
+              <td>${channels ?? "–"}</td>
+              <td>${number(stats.delayMilliseconds, 2)} ms</td>
+              <td>${number(stats.packetsPerSecond, 0)}</td>
+              <td class=${over || near ? "text-error font-semibold" : ""}>
+                ${stats.packetBytes === null ? "–" : `${number(stats.packetBytes, 0)} B`}
+                ${over ? html`<div class="text-xs">${t("Over the {limit}-byte MTU", { limit: number(MTU_BYTES, 0) })}</div>` : null}
+                ${near ? html`<div class="text-xs">${t("Close to the {limit}-byte MTU", { limit: number(MTU_BYTES, 0) })}</div>` : null}
+              </td>
+              <td>${stats.megabitsPerSecond === null ? "–" : number(stats.megabitsPerSecond, 1)}</td>
+            </tr>`;
+          })}
+        </tbody>
+      </table>
+    </div>
   `;
 }
 
@@ -542,7 +647,7 @@ function storedNumber(values, property) {
   return Number.isFinite(values?.[property]) ? values[property] : null;
 }
 
-function PerformanceInput({ inputRef, current, minimum, maximum, step, label, hint, disabled }) {
+function PerformanceInput({ inputRef, current, minimum, maximum, step, label, hint, disabled, onInput }) {
   // The field starts at the device's current value and keeps what is typed
   // while the page refreshes; the line below it always shows the device's value.
   return html`
@@ -557,6 +662,7 @@ function PerformanceInput({ inputRef, current, minimum, maximum, step, label, hi
       disabled=${disabled}
       aria-label=${label}
       title=${hint}
+      onInput=${(event) => onInput?.(event.currentTarget.value)}
     />
     <div class="text-xs opacity-70">
       ${current === null ? "" : t("Now {value}", { value: current })}
@@ -565,7 +671,7 @@ function PerformanceInput({ inputRef, current, minimum, maximum, step, label, hi
   `;
 }
 
-function PerformanceRow({ device, requestName, row }) {
+function PerformanceRow({ device, requestName, row, onTyped }) {
   const latency = useRef(null);
   const frames = useRef(null);
   const channels = useRef(null);
@@ -635,6 +741,7 @@ function PerformanceRow({ device, requestName, row }) {
           label=${t("{setting} frames per packet", { setting: label })}
           hint=${row.framesHint()}
           disabled=${!writable}
+          onInput=${(value) => onTyped(row.id, "frames", value)}
         />
       </td>
       <td>
@@ -648,6 +755,7 @@ function PerformanceRow({ device, requestName, row }) {
               label=${t("Channels per unicast flow")}
               hint=${row.channels.hint()}
               disabled=${!channelsWritable}
+              onInput=${(value) => onTyped(row.id, "channels", value)}
             />`
           : null}
       </td>
