@@ -448,112 +448,198 @@ export function DeviceConfigSection({ device }) {
   `;
 }
 
-// Each setting is a latency and frames per packet pair, stored on the device as
-// properties: transmit flows 0x8204 (ns) / 0x0210, unicast flows 0x8205 / 0x0211.
-const PERFORMANCE_SETTINGS = [
+const FLOW_PERFORMANCE_DOCUMENTATION = "https://github.com/BRCook/netaudio/blob/master/docs/flow-performance.md";
+
+// One row per group of flows. Property ids are the keys of the device's
+// performance_settings (decimal) and settings_inline_values (hexadecimal):
+// latency in nanoseconds, frames per packet, the frames-per-packet range, and
+// for received flows the channels in each unicast flow.
+const FLOW_PERFORMANCE_ROWS = [
   {
+    id: "multicast",
+    label: () => t("Multicast, sent"),
     operation: "transmit_flow_performance",
-    label: "Multicast flows",
     latencyProperty: "33284",
     framesProperty: "528",
-    // Devices report the frames-per-packet range for transmit flows as inline
-    // settings: 0x0213 is the minimum and 0x0212 the maximum.
     framesMinimumProperty: "0x0213",
     framesMaximumProperty: "0x0212",
     apply: (device, latency, frames) => api.setTransmitFlowPerformance(device, latency, frames),
   },
   {
+    id: "unicast",
+    label: () => t("Unicast, sent"),
     operation: "unicast_performance",
-    label: "Unicast flows",
     latencyProperty: "33285",
     framesProperty: "529",
     apply: (device, latency, frames) => api.setUnicastPerformance(device, latency, frames),
   },
+  {
+    id: "received",
+    label: () => t("Received"),
+    operation: "receive_flow_performance",
+    latencyProperty: "33537",
+    framesProperty: "784",
+    framesMinimumProperty: "0x0311",
+    framesMaximumProperty: "0x0312",
+    apply: (device, latency, frames) => api.setReceiveFlowPerformance(device, latency, frames),
+    channels: {
+      operation: "receive_flow_default_slots",
+      property: "771",
+      apply: (device, channels) => api.setReceiveFlowDefaultSlots(device, channels),
+    },
+  },
 ];
 
 function PerformanceControls({ device, requestName }) {
-  const settings = PERFORMANCE_SETTINGS.filter((setting) => performanceOperationWritable(device, setting.operation));
-  if (!settings.length) return null;
+  const rows = FLOW_PERFORMANCE_ROWS.filter(
+    (row) =>
+      performanceOperationWritable(device, row.operation) ||
+      (row.channels && performanceOperationWritable(device, row.channels.operation)),
+  );
+  if (!rows.length) return null;
   return html`
-    <${Panel} title=${t("Flow performance")}>
-      ${settings.map((setting) => html`<${PerformanceSetting}
-        key=${setting.operation}
-        device=${device}
-        requestName=${requestName}
-        setting=${setting}
-      />`)}
-      <p class="text-sm opacity-70">${t("New flows use these settings; existing flows keep theirs until they are re-created or re-subscribed.")}</p>
+    <${Panel}
+      title=${t("Flow performance")}
+      headerActions=${html`<a class="btn btn-sm btn-ghost" href=${FLOW_PERFORMANCE_DOCUMENTATION} target="_blank" rel="noopener">${t("Help")}</a>`}
+    >
+      <div class="table-wrapper">
+        <table class="data flow-performance">
+          <thead>
+            <tr>
+              <th>${t("Flows")}</th>
+              <th>${t("Latency (ms)")}</th>
+              <th>${t("Frames per packet")}</th>
+              <th>${t("Channels per unicast flow")}</th>
+              <th></th>
+            </tr>
+          </thead>
+          <tbody>
+            ${rows.map((row) => html`<${PerformanceRow} key=${row.id} device=${device} requestName=${requestName} row=${row} />`)}
+          </tbody>
+        </table>
+      </div>
     <//>
   `;
 }
 
-function PerformanceSetting({ device, requestName, setting }) {
+function storedNumber(values, property) {
+  return Number.isFinite(values?.[property]) ? values[property] : null;
+}
+
+function PerformanceInput({ inputRef, current, minimum, maximum, step, label, disabled }) {
+  // The field starts at the device's current value and keeps what is typed
+  // while the page refreshes; the line below it always shows the device's value.
+  return html`
+    <input
+      ref=${inputRef}
+      class="w-24"
+      type="number"
+      step=${step}
+      min=${minimum ?? undefined}
+      max=${maximum ?? undefined}
+      defaultValue=${current ?? ""}
+      disabled=${disabled}
+      aria-label=${label}
+    />
+    <div class="text-xs opacity-70">
+      ${current === null ? "" : t("Now {value}", { value: current })}
+      ${minimum !== null && maximum !== null ? ` · ${minimum}–${maximum}` : ""}
+    </div>
+  `;
+}
+
+function PerformanceRow({ device, requestName, row }) {
   const latency = useRef(null);
   const frames = useRef(null);
+  const channels = useRef(null);
   const stored = device.performance_settings || {};
-  const currentLatency = Number.isFinite(stored[setting.latencyProperty]) ? stored[setting.latencyProperty] / 1000000 : null;
-  const currentFrames = Number.isFinite(stored[setting.framesProperty]) ? stored[setting.framesProperty] : null;
-  const latencyMinimum = Number.isFinite(device.min_latency_ms) ? device.min_latency_ms : null;
-  const latencyMaximum = Number.isFinite(device.max_latency_ms) ? device.max_latency_ms : null;
   const inline = device.settings_inline_values || {};
-  const framesMinimum = Number.isInteger(inline[setting.framesMinimumProperty]) ? inline[setting.framesMinimumProperty] : null;
-  const framesMaximum = Number.isInteger(inline[setting.framesMaximumProperty]) ? inline[setting.framesMaximumProperty] : null;
-  const apply = () => {
-    const latencyMilliseconds = Number(latency.current?.value);
-    const framesPerPacket = Number(frames.current?.value);
-    if (!Number.isFinite(latencyMilliseconds) || latencyMilliseconds <= 0 || !Number.isInteger(framesPerPacket) || framesPerPacket < 1) {
-      throw new Error(t("Enter a latency in milliseconds and a whole number of frames per packet."));
+  const label = row.label();
+  const writable = performanceOperationWritable(device, row.operation);
+  const channelsWritable = Boolean(row.channels) && performanceOperationWritable(device, row.channels.operation);
+  const currentLatency = storedNumber(stored, row.latencyProperty) === null ? null : stored[row.latencyProperty] / 1000000;
+  const currentFrames = storedNumber(stored, row.framesProperty);
+  const currentChannels = row.channels ? storedNumber(stored, row.channels.property) : null;
+  const latencyMinimum = Number.isFinite(device.min_latency_ms) ? device.min_latency_ms : null;
+  const latencyMaximum = Number.isFinite(device.max_latency_ms) ? Math.round(device.max_latency_ms * 100) / 100 : null;
+  const framesMinimum = Number.isInteger(inline[row.framesMinimumProperty]) ? inline[row.framesMinimumProperty] : null;
+  const framesMaximum = Number.isInteger(inline[row.framesMaximumProperty]) ? inline[row.framesMaximumProperty] : null;
+
+  const apply = async () => {
+    let result = null;
+    if (writable) {
+      const latencyMilliseconds = Number(latency.current?.value);
+      const framesPerPacket = Number(frames.current?.value);
+      if (!Number.isFinite(latencyMilliseconds) || latencyMilliseconds <= 0 || !Number.isInteger(framesPerPacket) || framesPerPacket < 1) {
+        throw new Error(t("Enter a latency in milliseconds and a whole number of frames per packet."));
+      }
+      if ((latencyMinimum !== null && latencyMilliseconds < latencyMinimum) || (latencyMaximum !== null && latencyMilliseconds > latencyMaximum)) {
+        throw new Error(t("Latency must be between {minimum} and {maximum} ms.", { minimum: latencyMinimum, maximum: latencyMaximum }));
+      }
+      if ((framesMinimum !== null && framesPerPacket < framesMinimum) || (framesMaximum !== null && framesPerPacket > framesMaximum)) {
+        throw new Error(t("This device accepts {minimum} to {maximum} frames per packet.", { minimum: framesMinimum, maximum: framesMaximum }));
+      }
+      result = await row.apply(requestName, Math.round(latencyMilliseconds * 1000), framesPerPacket);
     }
-    if ((latencyMinimum !== null && latencyMilliseconds < latencyMinimum) || (latencyMaximum !== null && latencyMilliseconds > latencyMaximum)) {
-      throw new Error(t("Latency must be between {minimum} and {maximum} ms.", { minimum: latencyMinimum, maximum: Math.round(latencyMaximum * 100) / 100 }));
+    if (channelsWritable) {
+      const channelCount = Number(channels.current?.value);
+      if (!Number.isInteger(channelCount) || channelCount < 1) {
+        throw new Error(t("Enter a whole number of channels per unicast flow."));
+      }
+      if (channelCount !== currentChannels) {
+        result = await row.channels.apply(requestName, channelCount);
+      }
     }
-    if ((framesMinimum !== null && framesPerPacket < framesMinimum) || (framesMaximum !== null && framesPerPacket > framesMaximum)) {
-      throw new Error(t("This device accepts {minimum} to {maximum} frames per packet.", { minimum: framesMinimum, maximum: framesMaximum }));
-    }
-    return setting.apply(requestName, Math.round(latencyMilliseconds * 1000), framesPerPacket);
+    return result;
   };
-  // Free entry; the fields start at the device's current values and keep what
-  // is typed while the page refreshes, since defaultValue only applies once.
+
   return html`
-    <${FieldRow} label=${t(setting.label)}>
-      <input
-        ref=${latency}
-        type="number"
-        step="0.01"
-        min=${latencyMinimum ?? 0.01}
-        max=${latencyMaximum ?? undefined}
-        defaultValue=${currentLatency ?? ""}
-        aria-label=${t("{setting} latency", { setting: t(setting.label) })}
-      />
-      <span>${t("ms")}</span>
-      <input
-        ref=${frames}
-        type="number"
-        step="1"
-        min=${framesMinimum ?? 1}
-        max=${framesMaximum ?? undefined}
-        defaultValue=${currentFrames ?? ""}
-        aria-label=${t("{setting} frames per packet", { setting: t(setting.label) })}
-      />
-      <span>${t("frames per packet")}</span>
-      <${AsyncButton}
-        variant="primary"
-        small
-        description=${t("apply {setting} performance on {device}", { setting: t(setting.label), device: device.name || requestName })}
-        onRun=${apply}
-        >${t("Apply")}<//>
-    <//>
-    <p class="text-sm opacity-70">
-      ${currentLatency !== null && currentFrames !== null
-        ? t("Current: {latency} ms, {frames} frames per packet.", { latency: currentLatency, frames: currentFrames })
-        : null}
-      ${framesMinimum !== null && framesMaximum !== null
-        ? ` ${t("This device accepts {minimum} to {maximum} frames per packet.", { minimum: framesMinimum, maximum: framesMaximum })}`
-        : null}
-      ${setting.operation === "transmit_flow_performance" && Number.isFinite(stored["33285"])
-        ? ` ${t("Multicast latency may not go below the unicast latency ({latency} ms).", { latency: stored["33285"] / 1000000 })}`
-        : null}
-    </p>
+    <tr>
+      <th scope="row">${label}</th>
+      <td>
+        <${PerformanceInput}
+          inputRef=${latency}
+          current=${currentLatency}
+          minimum=${latencyMinimum}
+          maximum=${latencyMaximum}
+          step="0.01"
+          label=${t("{setting} latency", { setting: label })}
+          disabled=${!writable}
+        />
+      </td>
+      <td>
+        <${PerformanceInput}
+          inputRef=${frames}
+          current=${currentFrames}
+          minimum=${framesMinimum}
+          maximum=${framesMaximum}
+          step="1"
+          label=${t("{setting} frames per packet", { setting: label })}
+          disabled=${!writable}
+        />
+      </td>
+      <td>
+        ${row.channels
+          ? html`<${PerformanceInput}
+              inputRef=${channels}
+              current=${currentChannels}
+              minimum=${1}
+              maximum=${null}
+              step="1"
+              label=${t("Channels per unicast flow")}
+              disabled=${!channelsWritable}
+            />`
+          : null}
+      </td>
+      <td>
+        <${AsyncButton}
+          variant="primary"
+          small
+          description=${t("apply {setting} performance on {device}", { setting: label, device: device.name || requestName })}
+          onRun=${apply}
+          >${t("Apply")}<//>
+      </td>
+    </tr>
   `;
 }
 

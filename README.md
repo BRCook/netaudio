@@ -19,7 +19,7 @@ NetAudio discovers, routes, configures and monitors Dante network audio devices 
 | Advertise the daemon over mDNS as `netaudio-<hostname>.local`, so it never collides with the machine's own `<hostname>.local` | Daemon |
 | Change Dante redundancy (Switched, Redundant, Separated) on devices that offer it as a list of modes, such as the WING | CLI and web UI |
 | Switch PTPv2 delay requests between multicast and unicast | Web UI and API |
-| Show and change multicast and unicast flow performance (latency, frames per packet) | Web UI |
+| Flow performance table: latency, frames per packet and channels per unicast flow, for sent and received flows ([documentation](docs/flow-performance.md)) | Web UI |
 | Create several multicast flows at once (`flow create-batch`, Channels per flow) | CLI and web UI |
 | Patch one device to another 1:1 in one step (Routing → Patch 1:1) | Web UI |
 | Ship only the daemon: no native audio/video endpoint or JACK/PulseAudio host workers | Packaging |

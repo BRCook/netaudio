@@ -174,6 +174,10 @@ export const api = {
   setLatency: (device, latency) => post("/set-latency", { device, latency }),
   setTransmitFlowPerformance: (device, latency_microseconds, frames_per_packet) =>
     post("/set-transmit-flow-performance", { device, latency_microseconds, frames_per_packet }),
+  setReceiveFlowPerformance: (device, latency_microseconds, frames_per_packet) =>
+    post("/set-receive-flow-performance", { device, latency_microseconds, frames_per_packet }),
+  setReceiveFlowDefaultSlots: (device, default_slots) =>
+    post("/set-receive-flow-default-slots", { device, default_slots }),
   setUnicastPerformance: (device, latency_microseconds, frames_per_packet) =>
     post("/set-unicast-performance", { device, latency_microseconds, frames_per_packet }),
   lock: (device, pin) => post("/lock", { device, pin }),
