@@ -90,11 +90,24 @@ impl PerformanceOperation {
             self,
             Self::ReceiveFlowPerformance { .. } | Self::UnicastPerformance { .. }
         ) {
+            // A device that doesn't advertise the pre-3.0 compatibility property
+            // can only be written as a 3.0 device, so its version isn't needed.
+            let compatibility_advertised = capabilities["supported_property_ids"]
+                .as_array()
+                .is_some_and(|properties| {
+                    properties.iter().any(|property| {
+                        property.as_u64()
+                            == Some(u64::from(
+                                netaudio_core::commands::PROPERTY_PRE_3_COMPATIBILITY,
+                            ))
+                    })
+                });
             let version = capabilities["platform_software_version"]
                 .as_array()
+                .map(|version| version.iter().take(3).cloned().collect::<Vec<_>>())
+                .or_else(|| (!compatibility_advertised).then(|| vec![json!(3), json!(0), json!(0)]))
                 .context("platform software version is unavailable")?;
-            command["platform_software_version"] =
-                json!(version.iter().take(3).collect::<Vec<_>>());
+            command["platform_software_version"] = json!(version);
         }
 
         let requested = if storage {

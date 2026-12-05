@@ -8,6 +8,8 @@ from netaudio import core
 from netaudio.core import _types
 from netaudio.dante.arc_protocol import advertised_arc_protocol_identifier_for_device
 
+PROPERTY_PRE_3_COMPATIBILITY = 0x8304
+
 
 @dataclass(frozen=True)
 class PerformanceOperationResult:
@@ -56,7 +58,14 @@ def _negotiated_protocol_id(device) -> int:
 
 
 def _platform_software_version(device) -> tuple[int, int, int]:
-    version = _performance_capabilities(device)["platform_software_version"]
+    capabilities = _performance_capabilities(device)
+    version = capabilities["platform_software_version"]
+
+    # A device that doesn't advertise the pre-3.0 compatibility property can
+    # only be written as a 3.0 device, so its version isn't needed.
+    property_ids = capabilities["supported_property_ids"]
+    if version is None and property_ids is not None and PROPERTY_PRE_3_COMPATIBILITY not in property_ids:
+        return 3, 0, 0
 
     if version is None:
         raise RuntimeError("platform software version is unavailable or is not an x.y.z or x.y.z.b version")

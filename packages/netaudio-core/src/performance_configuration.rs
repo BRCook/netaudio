@@ -417,7 +417,13 @@ pub fn capabilities(facts: PerformanceFacts) -> Result<PerformanceCapabilities, 
             }
         }
 
-        if operation.needs_version() && version.is_none() {
+        // The version only decides whether a write includes the pre-3.0
+        // compatibility property. A device that doesn't advertise that property
+        // can only be written as a 3.0 device, so its version isn't needed.
+        if operation.needs_version()
+            && version.is_none()
+            && supported.contains(&PROPERTY_PRE_3_COMPATIBILITY)
+        {
             reasons.push("platform_software_version_unknown");
         }
 
