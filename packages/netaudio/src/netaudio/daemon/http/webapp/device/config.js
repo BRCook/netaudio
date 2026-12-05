@@ -511,8 +511,9 @@ function flowPerformanceLatencyWritable(device) {
 // other devices have to its channels. Only subscriptions to known devices are
 // remade.
 async function rebuildFlows(device) {
-  const known = new Set(devices.value.map((entry) => entry.name).filter(Boolean));
-  const plans = devices.value
+  const inventory = Object.values(devices.value);
+  const known = new Set(inventory.map((entry) => entry.name).filter(Boolean));
+  const plans = inventory
     .map((receiver) => ({
       receiver,
       routes: (receiver.subscriptions || [])
