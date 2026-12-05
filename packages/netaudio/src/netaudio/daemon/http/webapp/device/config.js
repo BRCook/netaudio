@@ -6,7 +6,7 @@ import { AsyncButton, FieldRow, Panel } from "../components.js";
 import * as format from "../format.js";
 import { t } from "../i18n.js";
 import { html, useRef, useState } from "../lib/preact.js";
-import { deviceRequestName, recordDeviceRename } from "../store.js";
+import { deviceRequestName, devices, recordDeviceRename } from "../store.js";
 import {
   operationWritable,
 } from "./availability.js";
@@ -506,6 +506,43 @@ function flowPerformanceLatencyWritable(device) {
   );
 }
 
+// Unicast flows keep the settings they were made with. Rebuilding removes and
+// remakes every subscription this device receives, and every subscription
+// other devices have to its channels. Only subscriptions to known devices are
+// remade.
+async function rebuildFlows(device) {
+  const known = new Set(devices.value.map((entry) => entry.name).filter(Boolean));
+  const plans = devices.value
+    .map((receiver) => ({
+      receiver,
+      routes: (receiver.subscriptions || [])
+        .filter((entry) => entry.tx_device && entry.tx_channel && known.has(entry.tx_device))
+        .filter((entry) => receiver.name === device.name || entry.tx_device === device.name)
+        .map((entry) => ({ rx_channel: entry.rx_channel_number, tx_channel: entry.tx_channel, tx_device: entry.tx_device })),
+    }))
+    .filter((plan) => plan.routes.length);
+  if (!plans.length) throw new Error(t("No subscriptions go to or from this device."));
+  const describe = (receiver, routes) => routes.map((route) => `${route.tx_channel}@${route.tx_device} → ${route.rx_channel}@${receiver.name}`);
+  const untouched = [];
+  const missing = [];
+  for (const { receiver, routes } of plans) {
+    const rxDevice = deviceRequestName(receiver);
+    try {
+      await api.unsubscribe({ rx_device: rxDevice, rx_channels: routes.map((route) => route.rx_channel) });
+    } catch {
+      untouched.push(...describe(receiver, routes));
+      continue;
+    }
+    try {
+      await api.subscribe({ rx_device: rxDevice, subscriptions: routes });
+    } catch {
+      missing.push(...describe(receiver, routes));
+    }
+  }
+  if (missing.length) throw new Error(t("These subscriptions were removed but couldn't be made again: {routes}", { routes: missing.join(", ") }));
+  if (untouched.length) throw new Error(t("These subscriptions weren't rebuilt: {routes}", { routes: untouched.join(", ") }));
+}
+
 function PerformanceControls({ device, requestName }) {
   const rows = FLOW_PERFORMANCE_ROWS.filter(
     (row) =>
@@ -518,7 +555,16 @@ function PerformanceControls({ device, requestName }) {
   return html`
     <${Panel}
       title=${t("Flow performance")}
-      headerActions=${html`<a class="btn btn-sm btn-ghost" href=${FLOW_PERFORMANCE_DOCUMENTATION} target="_blank" rel="noopener">${t("Help")}</a>`}
+      headerActions=${html`
+        <${AsyncButton}
+          small
+          title=${t("Removes and remakes every subscription to and from this device, so its unicast flows use the current settings. Audio on those channels stops for a moment.")}
+          description=${device.name ? t("rebuild flows on {device}", { device: device.name }) : t("rebuild flows on device")}
+          onRun=${() => rebuildFlows(device)}
+          >${t("Rebuild flows")}<//
+        >
+        <a class="btn btn-sm btn-ghost" href=${FLOW_PERFORMANCE_DOCUMENTATION} target="_blank" rel="noopener">${t("Help")}</a>
+      `}
     >
       <div class="table-wrapper">
         <table class="data flow-performance">

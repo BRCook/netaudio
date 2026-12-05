@@ -119,7 +119,7 @@ Unicast packet size is chosen by the receiver. Look for those stats on the recei
 
 ## When changes take effect
 
-- **Unicast flows** keep the settings they were created with. Remove the subscriptions and add them again to rebuild the flows.
+- **Unicast flows** keep the settings they were created with. **Rebuild flows**, at the top of the table, removes and remakes every subscription to and from the device, so its unicast flows use the current settings. Audio on those channels stops for a moment.
 - **Multicast flows** pick up a new frames per packet on some devices. Those devices remove any multicast flow that no longer fits in a packet, and its receivers move to unicast.
 - **Device latency** only appears on the **Config** page for devices without this table. It sets the unicast and receive latency together.
 
@@ -129,7 +129,7 @@ Unicast packet size is chosen by the receiver. Look for those stats on the recei
 2. On the receiver, pick channels per unicast flow that divide your channel count evenly. 16 works well for 64 channels.
 3. Pick frames per packet for 700 to 1,400 bytes of audio per packet, using a power of two: 4, 8, 16 or 32. **Stats** shows the result as you type.
 4. Set the receive latency high for now. 3 ms is a safe start for a wireless link.
-5. Rebuild the subscriptions.
+5. Select **Rebuild flows**.
 6. Watch the receiver's flows, highest latency and late packets. Lower the receive latency once you know where the network sits.
 
 ## Command line

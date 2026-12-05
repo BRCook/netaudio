@@ -22,6 +22,7 @@ This particular fork is designed to be packaged with other software, and thus is
 | Change Dante redundancy (Switched, Redundant, Separated) on devices that offer it as a list of modes | CLI and web UI |
 | Switch PTPv2 delay requests between multicast and unicast | Web UI and API |
 | Flow performance table: latency, frames per packet and channels per unicast flow, for sent and received flows ([documentation](docs/flow-performance.md)) | Web UI |
+| Rebuild a device's flows in one step, so unicast flows pick up new flow performance settings (Config → Flow performance → Rebuild flows) | Web UI |
 | Create several multicast flows at once (`flow create-batch`, Channels per flow) | CLI and web UI |
 | Patch one device to another 1:1 in one step (Routing → Patch 1:1) | Web UI |
 | Remove the native audio and video endpoint, the JACK and PulseAudio host workers, and NumPy, JACK-Client and pulsectl-asyncio | Packaging |
