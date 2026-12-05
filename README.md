@@ -25,6 +25,8 @@ This particular fork is designed to be packaged with other software, and thus is
 | Create several multicast flows at once (`flow create-batch`, Channels per flow) | CLI and web UI |
 | Patch one device to another 1:1 in one step (Routing → Patch 1:1) | Web UI |
 | Remove the native audio and video endpoint, the JACK and PulseAudio host workers, and NumPy, JACK-Client and pulsectl-asyncio | Packaging |
+| Leave the web UI files out of the wheel; the daemon contains them | Packaging |
+| Drop `cryptography`: the daemon creates its own TLS certificate, and `netaudio daemon tls` no longer lists a named certificate's names and expiry date | CLI |
 | Keep the event journal within 100,000 events or 1 GB (`event_journal_retention`, `event_journal_maximum_megabytes`) | Daemon |
 | Turn writing signal level history to disk on or off, off by default (Settings → Signal history; `level_history` sets the default) | Web UI and daemon |
 | Remove the iOS and iPadOS app packaging | Repository |

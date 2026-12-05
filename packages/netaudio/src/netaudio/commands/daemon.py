@@ -511,17 +511,17 @@ def web(
 
     url = f"http://127.0.0.1:{effective_port}/"
     from netaudio.daemon.http.tls import advertisement_addresses
-    from netaudio.daemon.http.tls import TLSConfigurationError, certificate_fingerprint, daemon_tls_settings
+    from netaudio.daemon.http.tls import TLSConfigurationError, daemon_tls_settings, settings_fingerprint
 
     addresses = advertisement_addresses()
     try:
         tls = daemon_tls_settings()
+        fingerprint = None if tls is None else settings_fingerprint(tls)
     except TLSConfigurationError as error:
         typer.echo(f"TLS is misconfigured: {error}", err=True)
         raise typer.Exit(code=1)
     urls = [url] if tls is not None else [url, *(f"http://{address}:{effective_port}/" for address in addresses)]
     secure_urls = [] if tls is None else [f"https://{address}:{tls.port}/" for address in ("127.0.0.1", *addresses)]
-    fingerprint = None if tls is None else certificate_fingerprint(tls.certificate)
     if structured_output_selected():
         output_single({"certificate_sha256": fingerprint, "https_urls": secure_urls, "urls": urls})
     else:
@@ -539,12 +539,12 @@ def web(
 @app.command()
 def tls():
     """Show the daemon's TLS configuration and certificate fingerprint."""
-    from netaudio.common.clock_text import clock_text
-    from netaudio.daemon.http.tls import TLSConfigurationError, certificate_fingerprint, daemon_tls_settings
+    from netaudio.daemon.http.tls import TLSConfigurationError, daemon_tls_settings, settings_fingerprint
     from netaudio.daemon.http.tls_named import named_certificate_status
 
     try:
         settings_value = daemon_tls_settings()
+        fingerprint = None if settings_value is None else settings_fingerprint(settings_value)
     except TLSConfigurationError as error:
         typer.echo(f"TLS is misconfigured: {error}", err=True)
         raise typer.Exit(code=1)
@@ -554,7 +554,6 @@ def tls():
         else:
             typer.echo("TLS is disabled by [daemon] no_ssl = true.")
         return
-    fingerprint = certificate_fingerprint(settings_value.certificate)
     named = named_certificate_status(settings_value.named_certificate, settings_value.named_key)
     if structured_output_selected():
         output_single(
@@ -570,16 +569,16 @@ def tls():
     typer.echo(f"Port: {settings_value.port}")
     typer.echo(f"Certificate: {settings_value.certificate}")
     typer.echo(f"Key: {settings_value.key}")
-    typer.echo(f"Certificate SHA-256: {fingerprint}")
+    if fingerprint is None:
+        typer.echo("Certificate SHA-256: none yet. The daemon creates its certificate when it starts.")
+    else:
+        typer.echo(f"Certificate SHA-256: {fingerprint}")
     if named is None:
         return
     typer.echo(f"Named certificate: {named['certificate']}")
     typer.echo(f"Named key: {named['key']}")
     if "error" in named:
         typer.echo(f"{icon('warning')}Named certificate cannot be loaded: {named['error']}", err=True)
-        return
-    typer.echo(f"Served to clients asking for: {', '.join(named['names'])}")
-    typer.echo(f"Named certificate valid until: {clock_text(named['valid_until'])}")
 
 
 @app.command("mcp-token")

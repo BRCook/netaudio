@@ -8,8 +8,6 @@ requires-python = ">=3.10"
 authors = [{ name = "Christopher Ritsen", email = "chris.ritsen@gmail.com" }]
 keywords = ["audinate", "audio", "cli", "dante", "network"]
 dependencies = [
-    "cryptography>=43.0.0,<49; sys_platform == 'darwin' and platform_machine == 'x86_64'",
-    "cryptography>=43.0.0; sys_platform != 'darwin' or platform_machine != 'x86_64'",
     "click>=8.1.7",
     "zeroconf>=0.38.3",
     "ifaddr>=0.2.0",
@@ -40,6 +38,8 @@ build-backend = "hatchling.build"
 
 [tool.hatch.build.targets.wheel]
 packages = ["packages/netaudio/src/netaudio"]
+# The daemon builds the web UI into itself.
+exclude = ["/packages/netaudio/src/netaudio/daemon/http/webapp"]
 
 [tool.hatch.build.targets.wheel.hooks.custom]
 path = "hatch_build_core.py"
@@ -140,7 +140,6 @@ include = [
     "packages/netaudio/src/netaudio/dante/dissection/header.py",
     "packages/netaudio/src/netaudio/dante/flow_lifecycle.py",
     "packages/netaudio/src/netaudio/dante/flows.py",
-    "packages/netaudio/src/netaudio/dante/heartbeat_connection_health.py",
     "packages/netaudio/src/netaudio/dante/latency.py",
     "packages/netaudio/src/netaudio/dante/lock.py",
     "packages/netaudio/src/netaudio/dante/metering.py",
@@ -157,7 +156,6 @@ include = [
     "packages/netaudio/src/netaudio/dante/sdp.py",
     "packages/netaudio/src/netaudio/dante/self_connection.py",
     "packages/netaudio/src/netaudio/dante/services/cmc.py",
-    "packages/netaudio/src/netaudio/dante/services/heartbeat.py",
     "packages/netaudio/src/netaudio/dante/subscription_operations.py",
     "packages/netaudio/src/netaudio/dante/transmit_flow.py",
     "packages/netaudio/src/netaudio/dante/transmitter_channel_name_reconciliation.py",
@@ -169,7 +167,6 @@ include = [
     "packages/netaudio/src/netaudio/presets/parsing.py",
     "packages/netaudio/src/netaudio/presets/schema.py",
     "packages/netaudio/src/netaudio/shure/discovery.py",
-    "packages/netaudio/src/netaudio/shure/manager.py",
 ]
 pythonVersion = "3.10"
 typeCheckingMode = "standard"
