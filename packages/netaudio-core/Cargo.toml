@@ -10,14 +10,10 @@ crate-type = ["cdylib", "staticlib", "rlib"]
 
 [dependencies]
 anyhow = "1"
-h264-reader = "0.8"
 caseless = "0.2.2"
 serde = { version = "1", features = ["derive", "rc"] }
 serde_json = { version = "1", features = ["raw_value"] }
 crypto_secretbox = "0.1"
-num-bigint = "0.4"
-num-rational = "0.4"
-num-traits = "0.2"
 roxmltree = "0.20"
 schemars = { version = "=1.2.1", features = ["raw_value"], optional = true }
 

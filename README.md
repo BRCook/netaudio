@@ -5,6 +5,8 @@
 
 NetAudio discovers, routes, configures and monitors Dante network audio devices without Dante Controller. It provides a command-line interface, a web interface served by a background daemon, an HTTP API with live events, and a Rust protocol library.
 
+This particular fork is designed to be packaged with other software, and thus is not optimized for standalone use.
+
 ## What this fork adds
 
 | Change | Where |
@@ -22,7 +24,7 @@ NetAudio discovers, routes, configures and monitors Dante network audio devices 
 | Flow performance table: latency, frames per packet and channels per unicast flow, for sent and received flows ([documentation](docs/flow-performance.md)) | Web UI |
 | Create several multicast flows at once (`flow create-batch`, Channels per flow) | CLI and web UI |
 | Patch one device to another 1:1 in one step (Routing → Patch 1:1) | Web UI |
-| Ship only the daemon: no native audio/video endpoint or JACK/PulseAudio host workers | Packaging |
+| Remove the native audio and video endpoint, the JACK and PulseAudio host workers, and NumPy, JACK-Client and pulsectl-asyncio | Packaging |
 | Keep the event journal within 100,000 events or 1 GB (`event_journal_retention`, `event_journal_maximum_megabytes`) | Daemon |
 | Turn writing signal level history to disk on or off, off by default (Settings → Signal history; `level_history` sets the default) | Web UI and daemon |
 | Remove the iOS and iPadOS app packaging | Repository |

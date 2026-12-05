@@ -78,18 +78,8 @@ class CoreLibraryBuildHook(BuildHookInterface):
 
     def initialize(self, version, build_data):
         crate_dir = Path(self.root) / "packages" / "netaudio-core"
-        # This fork ships only the daemon: the native media endpoint and the JACK
-        # and PulseAudio host workers are not built or packaged.
         binaries = ["netaudio-daemon"]
         cargo = shutil.which("cargo")
-        if (
-            os.environ.get("NETAUDIO_VIDEO", "0") not in {"", "0"}
-            or os.environ.get("NETAUDIO_AUDIO_BACKENDS", "").strip()
-        ):
-            raise RuntimeError(
-                "This build doesn't include the native audio and video endpoint; "
-                "unset NETAUDIO_VIDEO and NETAUDIO_AUDIO_BACKENDS"
-            )
         if cargo is not None:
             command = [
                 cargo,

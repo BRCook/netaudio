@@ -21,9 +21,6 @@ dependencies = [
     "typing-extensions>=4.0.0",
     "dbus-fast>=2.0.0; sys_platform == 'linux'",
     "pywin32>=306; sys_platform == 'win32'",
-    "jack-client>=0.5.4",
-    "pulsectl-asyncio>=1.2.0; sys_platform == 'linux'",
-    "numpy>=1.26 ; sys_platform == 'linux'",
 ]
 
 [project.optional-dependencies]
@@ -60,19 +57,10 @@ include = [
     "/packages/netaudio-core/Cargo.lock",
     "/packages/netaudio-core/Cargo.toml",
     "/packages/netaudio-core/src",
-    "/packages/netaudio-endpoint/Cargo.lock",
-    "/packages/netaudio-endpoint/Cargo.toml",
-    "/packages/netaudio-endpoint/src",
     "/packages/netaudio-daemon/Cargo.toml",
     "/packages/netaudio-daemon/build.rs",
     "/packages/netaudio-daemon/assets",
     "/packages/netaudio-daemon/src",
-    "/packages/netaudio-host-worker/Cargo.toml",
-    "/packages/netaudio-host-worker/src",
-    "/packages/netaudio-host-jack/Cargo.toml",
-    "/packages/netaudio-host-jack/src",
-    "/packages/netaudio-host-pulse/Cargo.toml",
-    "/packages/netaudio-host-pulse/src",
 ]
 exclude = [
     "/.gitignore",

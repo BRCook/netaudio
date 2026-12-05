@@ -2,10 +2,6 @@
 members = [
     "packages/netaudio-core",
     "packages/netaudio-daemon",
-    "packages/netaudio-endpoint",
-    "packages/netaudio-host-worker",
-    "packages/netaudio-host-jack",
-    "packages/netaudio-host-pulse",
 ]
 resolver = "3"
 

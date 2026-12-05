@@ -13,7 +13,6 @@ docs/decisions/
 docs/reference/dante-controller-subscription-status-labels.txt
 packages/netaudio/man/
 packages/netaudio-core/target/
-packages/netaudio-endpoint/target/
 /target/
 packages/netaudio/src/netaudio/bin/
 packages/netaudio/src/netaudio/core/libnetaudio_core.so
