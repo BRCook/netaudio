@@ -478,8 +478,8 @@ const FLOW_PERFORMANCE_ROWS = [
     apply: (device, latency, frames) => api.setUnicastPerformance(device, latency, frames),
   },
   {
-    id: "received",
-    label: () => t("Received"),
+    id: "receive",
+    label: () => t("Receive"),
     latencyHint: () => t("How long this device waits before playing received audio. A sender's higher unicast latency takes precedence."),
     framesHint: () => t("Frames per packet for the unicast flows this device receives, rounded down to a power of two. A sender's higher unicast value takes precedence."),
     operation: "receive_flow_performance",
@@ -497,7 +497,7 @@ const FLOW_PERFORMANCE_ROWS = [
   },
 ];
 
-// Devices with a writable unicast or received latency set latency in the flow
+// Devices with a writable unicast or receive latency set latency in the flow
 // performance table; Device latency is shown only for the others.
 function flowPerformanceLatencyWritable(device) {
   return (
@@ -592,7 +592,7 @@ function PerformanceStats({ device, rows, typed }) {
   for (const row of rows) {
     if (row.id === "unicast") continue;
     const framesPerPacket = typedNumber(typed, `${row.id}.frames`, storedNumber(stored, row.framesProperty));
-    if (row.id === "received") {
+    if (row.id === "receive") {
       // Unicast flows use the receiver's value rounded down to a power of two.
       const channels = typedNumber(typed, `${row.id}.channels`, storedNumber(stored, row.channels.property));
       const used = framesPerPacket >= 1 ? 2 ** Math.floor(Math.log2(framesPerPacket)) : null;

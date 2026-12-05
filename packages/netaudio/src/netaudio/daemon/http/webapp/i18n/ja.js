@@ -92,7 +92,7 @@ export default {
   "Flow performance": "フローのパフォーマンス",
   "Multicast, sent": "マルチキャスト（送信）",
   "Unicast, sent": "ユニキャスト（送信）",
-  "Received": "受信",
+  "Receive": "受信",
   "Help": "ヘルプ",
   "Flows": "フロー",
   "Latency (ms)": "レイテンシー (ms)",

@@ -92,7 +92,7 @@ export default {
   "Flow performance": "Prestazioni dei flussi",
   "Multicast, sent": "Multicast, inviati",
   "Unicast, sent": "Unicast, inviati",
-  "Received": "Ricevuti",
+  "Receive": "Ricezione",
   "Help": "Aiuto",
   "Flows": "Flussi",
   "Latency (ms)": "Latenza (ms)",

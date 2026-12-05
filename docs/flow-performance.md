@@ -16,7 +16,7 @@ You'll find the settings on a device's **Config** page under **Flow performance*
 |---|---|---|
 | **Multicast, sent** | Multicast flows the device sends | Latency, frames per packet |
 | **Unicast, sent** | Unicast flows the device sends | Latency, frames per packet |
-| **Received** | Flows the device receives | Latency, frames per packet, channels per unicast flow |
+| **Receive** | Flows the device receives | Latency, frames per packet, channels per unicast flow |
 
 **Apply** writes the row's values to the device and reads them back. The result is **Verified** when the device stored what you entered, and **Contradicted** when it stored something else. A device can refuse a value inside the range it reports; some devices keep their multicast latency at or above their unicast latency.
 
@@ -30,19 +30,19 @@ Each row changes only the settings in that row.
 | Multicast frames per packet | Sender | Packet size of the multicast flows it sends |
 | Unicast latency | Sender | The lowest latency a receiver can use for this sender's unicast flows |
 | Unicast frames per packet | Sender | The fewest frames per packet a receiver can use for this sender's unicast flows |
-| Received latency | Receiver | How long the receiver waits before playing audio out |
-| Received frames per packet | Receiver | Frames per packet of the unicast flows it receives |
+| Receive latency | Receiver | How long the receiver waits before playing audio out |
+| Receive frames per packet | Receiver | Frames per packet of the unicast flows it receives |
 | Channels per unicast flow | Receiver | How many channels each unicast flow carries |
 
 A **multicast flow** belongs to the device that sends it. Its channels are set when the flow is created.
 
 A **unicast flow** is set up by the receiver when it subscribes to channels on another device. The receiver's settings decide the flow, and the sender's unicast settings act as minimums:
 
-- **Latency**: the higher of the receiver's received latency and the sender's unicast latency.
-- **Frames per packet**: the receiver's received value rounded down to a power of two, or the sender's unicast value if that's higher.
+- **Latency**: the higher of the receiver's receive latency and the sender's unicast latency.
+- **Frames per packet**: the receiver's receive value rounded down to a power of two, or the sender's unicast value if that's higher.
 - **Channels**: the receiver's channels per unicast flow. Dante devices use 4 by default.
 
-| Sender's unicast frames per packet | Receiver's received frames per packet | Packets carry |
+| Sender's unicast frames per packet | Receiver's receive frames per packet | Packets carry |
 |---|---|---|
 | 8 | 16 | 16 frames |
 | 8 | 12 | 8 frames |
@@ -83,7 +83,7 @@ Packet sizes over 1,400 bytes show in red, with a note when they exceed the 1,50
 
 The table has a line for each kind of flow it can calculate:
 
-- **Received**: the row's channels per unicast flow, and its frames per packet rounded down to a power of two. When the two differ, the **Frames per packet** column shows both, for example "24 → 16". A sender with a higher unicast frames per packet raises the value further.
+- **Receive**: the row's channels per unicast flow, and its frames per packet rounded down to a power of two. When the two differ, the **Frames per packet** column shows both, for example "24 → 16". A sender with a higher unicast frames per packet raises the value further.
 - **Multicast, sent**: one line for each channel count among the device's multicast flows.
 
 The packet size of unicast flows is chosen by the receiver; their stats appear on the receiving device.
@@ -92,7 +92,7 @@ The packet size of unicast flows is chosen by the receiver; their stats appear o
 
 - **Unicast flows** keep the settings they were created with. Remove the subscriptions and add them again to rebuild the flows with new values.
 - **Multicast flows** pick up a new frames-per-packet value on some devices. Those devices remove any multicast flow whose packets would no longer fit, and its receivers move to unicast.
-- **Device latency** appears on the **Config** page only for devices without this table. It sets the unicast and received latency together.
+- **Device latency** appears on the **Config** page only for devices without this table. It sets the unicast and receive latency together.
 
 ## Packet size and packet rate
 
@@ -178,6 +178,6 @@ To send 64 channels from `ConsoleA` to `ConsoleB` as four unicast flows at 3 ms:
 | Multicast latency, frames per packet | `0x8204`, `0x0210` |
 | Multicast frames-per-packet range | `0x0213` (minimum), `0x0212` (maximum) |
 | Unicast latency, frames per packet | `0x8205`, `0x0211` |
-| Received latency, frames per packet | `0x8301`, `0x0310` |
-| Received frames-per-packet range | `0x0311` (minimum), `0x0312` (maximum) |
+| Receive latency, frames per packet | `0x8301`, `0x0310` |
+| Receive frames-per-packet range | `0x0311` (minimum), `0x0312` (maximum) |
 | Channels per unicast flow | `0x0303` |

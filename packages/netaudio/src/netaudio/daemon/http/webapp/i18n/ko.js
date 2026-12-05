@@ -92,7 +92,7 @@ export default {
   "Flow performance": "플로 성능",
   "Multicast, sent": "멀티캐스트, 송신",
   "Unicast, sent": "유니캐스트, 송신",
-  "Received": "수신",
+  "Receive": "수신",
   "Help": "도움말",
   "Flows": "플로",
   "Latency (ms)": "지연 시간 (ms)",

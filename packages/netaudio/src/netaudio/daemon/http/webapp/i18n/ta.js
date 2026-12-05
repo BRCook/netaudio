@@ -92,7 +92,7 @@ export default {
   "Flow performance": "ஓட்ட செயல்திறன்",
   "Multicast, sent": "மல்டிகாஸ்ட், அனுப்பியவை",
   "Unicast, sent": "யூனிகாஸ்ட், அனுப்பியவை",
-  "Received": "பெற்றவை",
+  "Receive": "பெறுதல்",
   "Help": "உதவி",
   "Flows": "ஓட்டங்கள்",
   "Latency (ms)": "தாமதம் (ms)",

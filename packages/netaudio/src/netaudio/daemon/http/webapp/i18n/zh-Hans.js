@@ -92,7 +92,7 @@ export default {
   "Flow performance": "流性能",
   "Multicast, sent": "组播，发送",
   "Unicast, sent": "单播，发送",
-  "Received": "接收",
+  "Receive": "接收",
   "Help": "帮助",
   "Flows": "流",
   "Latency (ms)": "延迟 (ms)",

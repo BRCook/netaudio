@@ -92,7 +92,7 @@ export default {
   "Flow performance": "Prestasi aliran",
   "Multicast, sent": "Multicast, dihantar",
   "Unicast, sent": "Unicast, dihantar",
-  "Received": "Diterima",
+  "Receive": "Terima",
   "Help": "Bantuan",
   "Flows": "Aliran",
   "Latency (ms)": "Kependaman (ms)",
