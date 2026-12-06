@@ -13,6 +13,8 @@ from netaudio.dante.device_serializer import DanteDeviceSerializer
 logger = logging.getLogger("netaudio")
 
 DAEMON_HOST = "127.0.0.1"
+# The daemon refuses API requests that don't name the API version.
+API_VERSION_HEADER = "NetAudio-API-Version: 2"
 EVENT_STREAM_CLOSE_TIMEOUT = 1.0
 EVENT_STREAM_EVENT_LIMIT = 32 * 1024 * 1024
 EVENT_STREAM_LINE_LIMIT = EVENT_STREAM_EVENT_LIMIT + 1024
@@ -44,6 +46,7 @@ async def _daemon_request(method: str, path: str, body=None, timeout: float = 5.
         head = (
             f"{method} {path} HTTP/1.1\r\n"
             f"Host: {DAEMON_HOST}\r\n"
+            f"{API_VERSION_HEADER}\r\n"
             f"Content-Type: application/json\r\n"
             f"Content-Length: {len(payload)}\r\n"
             f"Connection: close\r\n"
@@ -360,6 +363,7 @@ async def stream_daemon_events(
         request = (
             "GET /events HTTP/1.1\r\n"
             f"Host: {DAEMON_HOST}\r\n"
+            f"{API_VERSION_HEADER}\r\n"
             "Accept: text/event-stream\r\n"
             "Cache-Control: no-cache\r\n"
             "Connection: keep-alive\r\n"

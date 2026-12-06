@@ -10,8 +10,11 @@ export class ApiError extends Error {
   }
 }
 
+// The daemon refuses API requests that don't name the API version.
+export const API_VERSION_HEADERS = { "NetAudio-API-Version": "2" };
+
 async function fetchTransport(method, path, body) {
-  const options = { method, headers: { Accept: "application/json" } };
+  const options = { method, headers: { Accept: "application/json", ...API_VERSION_HEADERS } };
   if (body !== undefined) {
     options.headers["Content-Type"] = "application/json";
     options.body = JSON.stringify(body);

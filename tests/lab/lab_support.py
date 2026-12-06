@@ -260,6 +260,9 @@ class PrivateDaemon(Supervised):
         super().__init__("private daemon", command, environment, home / "daemon.log")
 
     def device_names(self) -> set[str]:
-        with urllib.request.urlopen(f"http://127.0.0.1:{self.port}/devices", timeout=5) as response:
+        request = urllib.request.Request(
+            f"http://127.0.0.1:{self.port}/devices", headers={"NetAudio-API-Version": "2"}
+        )
+        with urllib.request.urlopen(request, timeout=5) as response:
             devices = json.load(response)
         return {device.get("name") for device in devices.values() if isinstance(device, dict)}

@@ -1,5 +1,6 @@
 import { html, useEffect, useState } from "../lib/preact.js";
 import { Fields, Notice, Panel } from "../components.js";
+import { API_VERSION_HEADERS } from "../api.js";
 import { t } from "../i18n.js";
 
 const MINIMUM_FREQUENCY_OBSERVATIONS = 10;
@@ -137,7 +138,7 @@ function ClockFrequency({ data, onWarnings }) {
 }
 
 async function post(path, body) {
-  const response = await fetch(path, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+  const response = await fetch(path, { method: "POST", headers: { "Content-Type": "application/json", ...API_VERSION_HEADERS }, body: JSON.stringify(body) });
   const payload = await response.json();
   if (!response.ok) throw new Error(payload.error);
   return payload;
@@ -152,7 +153,7 @@ export function DiagnosticsSection({ device }) {
     let timer = 0;
     async function refresh() {
       try {
-        const response = await fetch(`${endpoint}?history=points`, { signal: controller.signal });
+        const response = await fetch(`${endpoint}?history=points`, { headers: API_VERSION_HEADERS, signal: controller.signal });
         const body = await response.json();
         if (!response.ok) throw new Error(body.error);
         setData(body);

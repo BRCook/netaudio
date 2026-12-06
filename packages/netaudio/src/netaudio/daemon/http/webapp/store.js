@@ -375,8 +375,9 @@ export function shureLevelsFor(mac, channel) {
 
 let loadedApiVersion = null;
 
+// EventSource can't send headers, so the stream names the API version in its query.
 const EVENT_STREAM_PATH =
-  "/events?patches=1&telemetry=clock_frequency_offset_parts_per_billion,last_seen,network_interface_traffic";
+  "/events?api_version=2&patches=1&telemetry=clock_frequency_offset_parts_per_billion,last_seen,network_interface_traffic";
 
 export function receiveEvent(payload) {
   applyEvent(payload);

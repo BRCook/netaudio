@@ -4,7 +4,7 @@
   "info": {
     "title": "NetAudio HTTP API",
     "version": "1.0.0",
-    "description": "Stable public API major version 1 for the native NetAudio daemon. Existing canonical routes remain API 1; clients may explicitly select it with NetAudio-API-Version: 1. Read the compatibility, command-result and security guides before building an integration."
+    "description": "Stable public API major version 2 for the netaudio daemon. Every request must select it with NetAudio-API-Version: 2; requests without it are refused. Read the compatibility, command-result and security guides before building an integration."
   },
   "servers": [
     {
@@ -2463,7 +2463,7 @@
       "get": {
         "operationId": "getOpenApi",
         "summary": "Download this OpenAPI contract",
-        "description": "Describes stable public API major 1 and retained feature discovery.",
+        "description": "Describes stable public API major 2 and retained feature discovery.",
         "tags": [
           "Documentation"
         ],
@@ -12102,7 +12102,7 @@
         "type": "object",
         "properties": {
           "major": {
-            "const": 1,
+            "const": 2,
             "type": "integer"
           },
           "contract_version": {
@@ -12113,6 +12113,9 @@
             "type": "string"
           },
           "version_header": {
+            "type": "string"
+          },
+          "version_parameter": {
             "type": "string"
           },
           "openapi": {
@@ -12127,6 +12130,7 @@
           "contract_version",
           "stability",
           "version_header",
+          "version_parameter",
           "openapi",
           "reference"
         ],
@@ -12264,7 +12268,7 @@
         "Use the daemon origin that you already trust, then GET /server-info and GET /devices. Device selectors should use exact server names or context-qualified inventory IDs; percent-encode the entire selector as one path segment.",
         "Open GET /events for a coherent initial snapshot and subsequent changes. A cached device record is presentation evidence; commands perform their own capability and freshness checks.",
         "Download /openapi.json for client generation and contract inspection. Request payloads use JSON. Optional unknown fields are not evidence that a device supports a capability.",
-        "The existing CLI and browser retain their established request shapes, including the documented query filters. New interfaces use canonical path resources and typed request bodies. Selectors must remain a single percent-encoded path segment; the API version is selected by header, not a query parameter."
+        "The existing CLI and browser retain their established request shapes, including the documented query filters. New interfaces use canonical path resources and typed request bodies. Selectors must remain a single percent-encoded path segment; the API version is selected by the NetAudio-API-Version header, or by the api_version query parameter where a client can't send headers, such as a browser's EventSource."
       ]
     },
     "security": {
@@ -12292,12 +12296,12 @@
       ]
     },
     "versioning": {
-      "title": "Public API version 1 and compatibility",
+      "title": "Public API version 2 and compatibility",
       "paragraphs": [
-        "This is stable public API major version 1, contract revision 1.0.0. The NetAudio-API-Version response header identifies the selected major. Send NetAudio-API-Version: 1 to pin a request; another value returns HTTP 406 before dispatch. Duplicate version headers return HTTP 400. Omission selects 1 on the existing routes and will continue to mean 1. Browser clients on another origin can read the exposed response header and /api descriptor without supplying a custom request header.",
+        "This is stable public API major version 2, contract revision 2.0.0. Every request must select it: send NetAudio-API-Version: 2, or add api_version=2 to the query where a client can't send headers. A request without either returns HTTP 400, and any other value returns HTTP 406, before dispatch. Duplicate version headers return HTTP 400. GET /api, GET /openapi.json, GET /server-info and the API documentation answer without a version, so a client can find out which version this server speaks. The NetAudio-API-Version response header identifies the selected major, and browser clients on another origin can read it.",
         "GET /api, GET /server-info and the initial event snapshot publish public_api metadata. Their existing version and api_version feature revision 3 fields keep their earlier meaning and are not the stable API major. Application version, source build identity and API contract revision are separate identifiers.",
-        "Compatible additions and fixes stay within major 1. Clients must ignore unknown object fields and unknown event kinds, preserve unknown enum values where a schema explicitly permits extension, and inspect capabilities before commands. Closed enums, required fields, units, nullability, identifier meanings, errors, authentication and event recovery are compatibility boundaries. New required inputs, removals and changed meanings require a new major when incompatible.",
-        "A future incompatible major requires an explicit selector, migration documentation and a declared support or retirement policy. It cannot silently change what these unqualified routes or header value 1 mean. An additive contract revision does not require a new major.",
+        "Compatible additions and fixes stay within major 2. Clients must ignore unknown object fields and unknown event kinds, preserve unknown enum values where a schema explicitly permits extension, and inspect capabilities before commands. Closed enums, required fields, units, nullability, identifier meanings, errors, authentication and event recovery are compatibility boundaries. New required inputs, removals and changed meanings require a new major when incompatible.",
+        "API 2 is not compatible with API 1, which upstream netaudio uses. It removes the host audio, MCP and OAuth routes, and requires the version on every request, so a client written for API 1 is refused instead of misreading an answer. A future incompatible major requires an explicit selector, migration documentation and a declared support or retirement policy. An additive contract revision does not require a new major.",
         "The daemon, HTTP, discovery and monitoring workers are native Rust. The CLI remains Python and the existing browser assets remain JavaScript. The contract documents implemented behavior; hardware capabilities and real-device qualification remain distinct from API compatibility."
       ]
     },

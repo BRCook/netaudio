@@ -7,11 +7,17 @@ use std::collections::BTreeSet;
 pub(super) fn generate() -> Result<Value> {
     let mut document: Value = serde_json::from_str(include_str!("../../../assets/openapi.json"))?;
     document["info"]["version"] = crate::http::versioning::CONTRACT_VERSION.into();
-    for methods in document["paths"]
+    for (path, methods) in document["paths"]
         .as_object_mut()
         .context("OpenAPI paths missing")?
-        .values_mut()
+        .iter_mut()
     {
+        let required = !crate::http::versioning::open(path);
+        let description = if required {
+            "The public API major. Requests without it are refused with HTTP 400, and other values with HTTP 406. A client that can't send headers can use the api_version query parameter instead."
+        } else {
+            "The public API major. This route answers without it, so clients can discover the version."
+        };
         for operation in methods
             .as_object_mut()
             .context("invalid path item")?
@@ -22,16 +28,22 @@ pub(super) fn generate() -> Result<Value> {
                 .context("invalid operation")?
                 .entry("parameters")
                 .or_insert_with(|| serde_json::json!([]));
-            parameters.as_array_mut().context("invalid operation parameters")?.push(serde_json::json!({
-                "name": "NetAudio-API-Version", "in": "header", "required": false,
-                "description": "Pin the public API major. Omission selects 1. Unsupported values are rejected before dispatch.",
-                "schema": {"type": "string", "enum": ["1"], "default": "1"}
-            }));
+            parameters
+                .as_array_mut()
+                .context("invalid operation parameters")?
+                .push(serde_json::json!({
+                    "name": "NetAudio-API-Version", "in": "header", "required": required,
+                    "description": description,
+                    "schema": {"type": "string", "enum": ["2"]}
+                }));
             let responses = operation["responses"]
                 .as_object_mut()
                 .context("operation responses missing")?;
             for (status, description) in [
-                ("400", "Invalid request or duplicate API version headers."),
+                (
+                    "400",
+                    "Invalid request, or a missing or repeated NetAudio-API-Version header.",
+                ),
                 ("406", "The requested public API version is not supported."),
             ] {
                 responses.entry(status).or_insert_with(|| serde_json::json!({
@@ -46,7 +58,7 @@ pub(super) fn generate() -> Result<Value> {
                         .context("invalid response")?
                         .entry("headers")
                         .or_insert_with(|| serde_json::json!({}));
-                    headers["NetAudio-API-Version"] = serde_json::json!({"description": "Selected public API major.", "schema": {"type": "string", "const": "1"}});
+                    headers["NetAudio-API-Version"] = serde_json::json!({"description": "Selected public API major.", "schema": {"type": "string", "const": "2"}});
                 }
             }
         }

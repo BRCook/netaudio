@@ -296,11 +296,11 @@ pub async fn run(
                 .with_state(state),
         )
         .fallback(|| async { ApiError::not_found("not found") })
+        .layer(middleware::from_fn(crate::http::versioning::select))
         .layer(middleware::from_fn_with_state(
             assets,
             crate::http::web::serve,
         ))
-        .layer(middleware::from_fn(crate::http::versioning::select))
         .layer(middleware::from_fn_with_state(
             sessions,
             crate::http::caller::identify,
