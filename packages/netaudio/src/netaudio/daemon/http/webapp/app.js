@@ -116,6 +116,19 @@ function TopBar({ compact, filtersAvailable, filtersOpen }) {
   `;
 }
 
+const ORIGINAL_NETAUDIO = "https://github.com/chris-ritsen/network-audio-controller";
+const SOURCE_CODE = "https://github.com/BRCook/netaudio";
+
+function Credits() {
+  return html`<footer class="credits">
+    <h2>${t("Credits")}</h2>
+    <p><a href=${ORIGINAL_NETAUDIO} target="_blank" rel="noopener">Chris Ritsen</a>: ${t("wrote the original netaudio, which this fork is built on. His work is what made this fork possible. If netaudio is useful to you, please go and thank him.")}</p>
+    <p><strong>Benjamin R. Cook</strong>: ${t("principal author and designer.")}</p>
+    <p><strong>${t("Claude, by Anthropic")}</strong>: ${t("wrote most of the code for this fork's changes and the first drafts of their documentation, from the author's designs.")}</p>
+    <p>${t("netaudio is free software under the AGPL-3.0-or-later.")} <a href=${SOURCE_CODE} target="_blank" rel="noopener">${t("Source code")}</a>. ${t("Dante is a trademark of Audinate. netaudio isn't affiliated with or endorsed by Audinate.")}</p>
+  </footer>`;
+}
+
 function Content({ compact, filtersOpen }) {
   const current = location.value;
   const view = viewById(current.view);
@@ -126,6 +139,7 @@ function Content({ compact, filtersOpen }) {
     </div>` : null}
     <main class=${`content${current.parameters.device ? " selectable-content" : ""}`} id="content">
     <${view.component} location=${current} />
+    <${Credits} />
   </main></div>`;
 }
 

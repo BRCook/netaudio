@@ -4562,6 +4562,21 @@
     overflow: auto;
     padding: 20px 24px 32px;
   }
+  .credits {
+    margin-top: 48px;
+    padding-top: 12px;
+    border-top: 1px solid color-mix(in oklab, var(--color-base-content) 12%, transparent);
+    color: color-mix(in oklab, var(--color-base-content) 60%, transparent);
+    font-size: 12px;
+    line-height: 1.5;
+  }
+  .credits h2 {
+    font-weight: 600;
+    margin-bottom: 4px;
+  }
+  .credits a {
+    text-decoration: underline;
+  }
   .content-header {
     display: flex;
     align-items: flex-end;
