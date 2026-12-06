@@ -59,41 +59,6 @@ pub(super) fn generate() -> Result<Value> {
     settings.contract = Contract::Serialize;
     let mut generator = settings.into_generator();
     let mut roots = Map::new();
-    register::<netaudio_core::host_audio::recording::Record>(
-        &mut generator,
-        &mut roots,
-        "HostRecordingRecord",
-    )?;
-    register::<crate::http::host_audio::HistoryReading>(
-        &mut generator,
-        &mut roots,
-        "HostHistorySummary",
-    )?;
-    register::<netaudio_core::host_audio::measurement::Reading>(
-        &mut generator,
-        &mut roots,
-        "HostMeterReading",
-    )?;
-    register::<netaudio_core::host_audio::snapshot::JackSnapshot>(
-        &mut generator,
-        &mut roots,
-        "HostJackSnapshot",
-    )?;
-    register::<netaudio_core::host_audio::snapshot::PulseSnapshot>(
-        &mut generator,
-        &mut roots,
-        "HostPulseSnapshot",
-    )?;
-    register::<netaudio_core::host_audio::cards::Card>(
-        &mut generator,
-        &mut roots,
-        "HostSoundCard",
-    )?;
-    register::<netaudio_core::host_audio::cards::Bridge>(
-        &mut generator,
-        &mut roots,
-        "HostSoundBridge",
-    )?;
     register::<crate::devices::capabilities::OperationAvailability<'_>>(
         &mut generator,
         &mut roots,
@@ -168,31 +133,6 @@ pub(super) fn generate() -> Result<Value> {
     settings.definitions_path = "/components/schemas".into();
     let mut generator = settings.into_generator();
     let mut roots = Map::new();
-    register::<crate::http::host_audio::HistoryRequest>(
-        &mut generator,
-        &mut roots,
-        "HostHistoryRequest",
-    )?;
-    register::<crate::host_audio::signal::TraceRequest>(
-        &mut generator,
-        &mut roots,
-        "HostTraceRequest",
-    )?;
-    register::<crate::host_audio::signal::PointsRequest>(
-        &mut generator,
-        &mut roots,
-        "HostPointLevelsRequest",
-    )?;
-    register::<crate::http::host_audio::RecordingsRequest>(
-        &mut generator,
-        &mut roots,
-        "HostRecordingsRequest",
-    )?;
-    register::<netaudio_core::host_audio::measurement::Request>(
-        &mut generator,
-        &mut roots,
-        "HostMeterRequest",
-    )?;
     register::<netaudio_core::sample_rate_topology::TopologySnapshot>(
         &mut generator,
         &mut roots,

@@ -134,7 +134,6 @@ pub enum EventKind {
     ChannelRenamed,
     RouteChanged,
     PresetRun,
-    HostAudioChanged,
 }
 
 #[derive(Clone, Debug, Deserialize, Serialize, schemars::JsonSchema)]

@@ -1,5 +1,3 @@
-mod recording;
-
 use super::{LevelHistory, MINUTE_SLOTS, Minute, RETENTION_SECONDS, SECOND_SLOTS, Second, Track};
 use anyhow::{Context, Result, ensure};
 use rusqlite::{Connection, OptionalExtension, params};
@@ -50,7 +48,6 @@ CREATE INDEX IF NOT EXISTS native_history_expiry ON native_history_tracks (newes
 pub struct HistoryStore {
     _ownership: std::fs::File,
     connection: Mutex<Connection>,
-    recording_reads: Arc<tokio::sync::Semaphore>,
 }
 
 struct ChangedTrack {
@@ -107,9 +104,7 @@ impl HistoryStore {
             }
 
             transaction.commit()?;
-            recording::initialize(&mut connection)?;
             load(&connection, &history, chrono::Utc::now().timestamp())?;
-            recording::restore(&connection, &history, chrono::Utc::now().timestamp())?;
             *history
                 .legacy
                 .lock()
@@ -118,7 +113,6 @@ impl HistoryStore {
             Ok(Arc::new(Self {
                 _ownership: ownership,
                 connection: Mutex::new(connection),
-                recording_reads: Arc::new(tokio::sync::Semaphore::new(2)),
             }))
         })
         .await

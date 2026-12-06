@@ -8,7 +8,6 @@ use netaudio_core::protocol::{SERVICE_ARC, SERVICE_CHAN, SERVICE_CMC, SERVICE_DB
 use serde::Serialize;
 use std::collections::BTreeMap;
 use std::net::{IpAddr, Ipv4Addr};
-use std::sync::Arc;
 use std::time::Duration;
 use tokio::sync::{mpsc, watch};
 use tokio_util::sync::CancellationToken;
@@ -119,7 +118,7 @@ struct Browser {
 }
 
 impl Browser {
-    fn start(address: Option<Ipv4Addr>, peers: bool) -> Result<Self> {
+    fn start(address: Option<Ipv4Addr>) -> Result<Self> {
         let daemon = ServiceDaemon::new().context("start multicast discovery")?;
         let configured = (|| -> Result<_> {
             daemon.set_ip_check_interval(0)?;
@@ -133,10 +132,7 @@ impl Browser {
 
             let mut streams = SelectAll::new();
 
-            for service_type in SERVICE_TYPES
-                .into_iter()
-                .chain(peers.then_some(crate::relay::SERVICE_TYPE))
-            {
+            for service_type in SERVICE_TYPES {
                 let receiver = daemon.browse(service_type)?;
                 let events = stream::unfold(receiver, move |receiver| async move {
                     let event = receiver
@@ -189,10 +185,9 @@ pub async fn run(
     cancellation: CancellationToken,
     mut network: watch::Receiver<NetworkSnapshot>,
     mut relay: Option<Advertisement>,
-    peers: Option<Arc<crate::host_audio::peers::Peers>>,
 ) -> Result<()> {
     let mut networks = network.borrow_and_update().networks(address);
-    let mut browser = Browser::start(address, peers.is_some())?;
+    let mut browser = Browser::start(address)?;
     let mut monitor = browser.daemon.monitor()?;
     publish_relay(&browser, &mut relay, &network, address)?;
     let result = loop {
@@ -208,8 +203,7 @@ pub async fn run(
                     browser.stop().await?;
                     sender.send(DiscoveryEvent::NetworkChanged).await
                         .context("device registry stopped")?;
-                    if let Some(peers) = &peers { peers.clear(); }
-                    browser = Browser::start(address, peers.is_some())?;
+                    browser = Browser::start(address)?;
                     monitor = browser.daemon.monitor()?;
                     publish_relay(&browser, &mut relay, &network, address)?;
                 }
@@ -237,10 +231,6 @@ pub async fn run(
                 let event = match event {
                     ServiceEvent::ServiceResolved(service) => {
                         match DiscoveredService::resolved(service_type, &service, &networks) {
-                            Ok(service) if service_type == crate::relay::SERVICE_TYPE => {
-                                if let Some(peers) = &peers { peers.observe(service); }
-                                None
-                            },
                             Ok(service) => Some(DiscoveryEvent::Resolved(service)),
                             Err(error) => {
                                 tracing::warn!(name = service.get_fullname(), %error, "invalid discovered service");
@@ -249,12 +239,7 @@ pub async fn run(
                         }
                     }
                     ServiceEvent::ServiceRemoved(service_type, name) => {
-                        if service_type == crate::relay::SERVICE_TYPE {
-                            if let Some(peers) = &peers { peers.remove(&name); }
-                            None
-                        } else {
-                            Some(DiscoveryEvent::Removed { service_type, name })
-                        }
+                        Some(DiscoveryEvent::Removed { service_type, name })
                     }
                     ServiceEvent::SearchStopped(service_type) => {
                         break Err(anyhow::anyhow!("multicast browser stopped for {service_type}"));
@@ -268,9 +253,6 @@ pub async fn run(
             }
         }
     };
-    if let Some(peers) = &peers {
-        peers.clear();
-    }
     browser.stop().await?;
     result
 }

@@ -14,7 +14,6 @@ mod diagnostics;
 mod external_subscription;
 pub(super) mod flow_authoring;
 mod forgetting;
-mod host_audio;
 mod locking;
 mod maintenance;
 mod managed;
@@ -86,7 +85,6 @@ impl Route {
 }
 
 enum PreparedKind {
-    HostAudio(host_audio::PreparedHostAudio),
     Wireless(wireless::PreparedWireless),
     Managed(managed::PreparedManaged),
     Panel {
@@ -128,8 +126,6 @@ struct Prepared {
 }
 
 pub struct Writes {
-    host_audio: Option<Arc<crate::host_audio::manager::Manager>>,
-    signal: Option<Arc<crate::host_audio::signal::Service>>,
     shure: Arc<crate::shure::Registry>,
     managed: Arc<crate::managed::registry::Registry>,
     registry: Arc<DeviceRegistry>,
@@ -147,11 +143,8 @@ impl Writes {
         presets: Arc<crate::presets::Service>,
         managed: Arc<crate::managed::registry::Registry>,
         shure: Arc<crate::shure::Registry>,
-        host_audio: Option<Arc<crate::host_audio::manager::Manager>>,
     ) -> Self {
         Self {
-            host_audio,
-            signal: None,
             shure,
             managed,
             registry,
@@ -162,14 +155,8 @@ impl Writes {
         }
     }
 
-    pub fn with_signal(mut self, signal: Option<Arc<crate::host_audio::signal::Service>>) -> Self {
-        self.signal = signal;
-        self
-    }
-
     pub fn supports(operation: &str) -> bool {
-        host_audio::supports(operation)
-            || managed::supports(operation)
+        managed::supports(operation)
             || operation == "set_wireless_value"
             || flow_authoring::supports(operation)
             || locking::supports(operation)
@@ -329,9 +316,7 @@ impl Writes {
         } else {
             self.model.records()?
         };
-        let mut prepared = if host_audio::supports(operation) {
-            host_audio::prepare(operation, &request, &self.host_audio).await?
-        } else if operation == "set_wireless_value" {
+        let mut prepared = if operation == "set_wireless_value" {
             wireless::prepare(&request, &self.shure)?
         } else if managed::supports(operation) {
             managed::prepare(operation, &request, &self.managed).await?
@@ -406,25 +391,8 @@ impl Writes {
         if let PreparedKind::Wireless(wireless) = &prepared.kind {
             conditions.insert("wireless".into(), wireless.precondition.clone());
         }
-        if let PreparedKind::HostAudio(host_audio) = &prepared.kind {
-            conditions.insert("host_audio".into(), host_audio.conditions());
-        }
 
         let bound_request = json!({"request": request, "conditions": conditions});
-        if let (Some(signal), PreparedKind::Routes(routes)) = (&self.signal, &prepared.kind) {
-            let sources = routes
-                .iter()
-                .flat_map(|route| [route.before.clone(), route.requested()])
-                .filter(|source| source != "nothing")
-                .collect::<BTreeSet<_>>();
-            match signal.channels_carry(&sources).await {
-                Ok(context) if !context.is_empty() => {
-                    prepared.preview["source_context"] = json!(context)
-                }
-                Ok(_) => {}
-                Err(error) => prepared.preview["source_context_error"] = json!(error.to_string()),
-            }
-        }
         let digest = preview_digest(operation, &bound_request, &prepared.preview);
 
         if arguments["confirmed"] != true {
@@ -489,9 +457,6 @@ impl Writes {
         if let PreparedKind::Wireless(wireless) = prepared.kind {
             return wireless.apply(&self.shure).await;
         }
-        if let PreparedKind::HostAudio(host_audio) = prepared.kind {
-            return host_audio.apply(&self.host_audio).await;
-        }
 
         let mut executions = stream::iter(prepared.devices.into_iter().map(|device| {
             let registry = Arc::clone(&self.registry);
@@ -520,7 +485,6 @@ impl Writes {
         match prepared.kind {
             PreparedKind::Panel { reference } => return panels::outcome(&reference, &outcomes),
             PreparedKind::Managed(_)
-            | PreparedKind::HostAudio(_)
             | PreparedKind::Wireless(_)
             | PreparedKind::Forget(_)
             | PreparedKind::SavePreset(_)

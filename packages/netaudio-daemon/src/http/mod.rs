@@ -22,6 +22,5 @@ pub use connection::ConnectionContext;
 pub use response::ApiError;
 
 pub const MAXIMUM_REQUEST_BYTES: usize = 8 * 1024 * 1024;
-pub mod host_audio;
 pub mod settings;
 pub mod shure;

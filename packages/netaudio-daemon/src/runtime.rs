@@ -241,23 +241,6 @@ pub async fn run(
         identity.is_some(),
         identity.as_ref().map(TlsIdentity::subscribe_fingerprint),
     )?;
-    let host_audio = crate::host_audio::manager::Manager::open(
-        &configuration,
-        information["hostname"]
-            .as_str()
-            .context("Daemon hostname is unavailable")?
-            .to_owned(),
-        Arc::clone(&journal),
-        Arc::clone(&model),
-        (
-            Arc::clone(&history_store),
-            Arc::clone(&devices.metering.history),
-        ),
-    )?;
-    let (host_audio, host_audio_worker) = match host_audio {
-        Some((manager, worker)) => (Some(manager), Some(worker)),
-        None => (None, None),
-    };
     let assets = crate::http::web::WebAssets::open(configuration.directory()?.join("web-assets"))?;
     let lifetime = cancellation.child_token();
     let _cancel_on_drop = lifetime.clone().drop_guard();
@@ -281,24 +264,9 @@ pub async fn run(
     let presets = Arc::new(crate::presets::Service::new(
         configuration.preset_directory()?,
     ));
-    let observations = crate::host_audio::observations::Observations::new(&configuration)?;
-    let signal = host_audio.as_ref().map(|manager| {
-        crate::host_audio::signal::Service::new(
-            manager.clone(),
-            model.clone(),
-            journal.clone(),
-            meter_streams.clone(),
-            shure.clone(),
-            observations.clone(),
-            lifetime.clone(),
-        )
-    });
     let mcp = if mcp_enabled {
         Some(crate::mcp::service::Service::new(
             crate::mcp::service::Dependencies {
-                host_audio: host_audio.clone(),
-                signal: signal.clone(),
-                observations,
                 model: Arc::clone(&model),
                 information: Arc::clone(&information),
                 registry: Arc::clone(&devices),
@@ -320,8 +288,6 @@ pub async fn run(
     });
     let sessions = Arc::new(crate::managed::sessions::Sessions::default());
     let mut router = inventory::router(Arc::clone(&model))
-        .merge(crate::http::host_audio::router(host_audio.clone()))
-        .merge(crate::http::host_audio::signal_router(signal))
         .merge(crate::http::shure::router(Arc::clone(&shure)))
         .merge(crate::http::managed::router(
             Arc::clone(&managed),
@@ -438,9 +404,6 @@ pub async fn run(
         #[cfg(not(unix))]
         bail!("D-Bus publication is unavailable on this platform");
     }
-    if let Some(worker) = host_audio_worker {
-        tasks.spawn(worker.run(lifetime.clone()));
-    }
     tasks.spawn(
         Arc::clone(&managed).monitor_signals(Arc::clone(&devices.metering), lifetime.clone()),
     );
@@ -464,7 +427,6 @@ pub async fn run(
         lifetime.clone(),
         snapshots.clone(),
         Some(relay),
-        host_audio.map(|manager| Arc::clone(&manager.peers)),
     ));
     tasks.spawn(Arc::clone(&devices).run(discovery_events));
     tasks.spawn(Arc::clone(&devices).monitor(

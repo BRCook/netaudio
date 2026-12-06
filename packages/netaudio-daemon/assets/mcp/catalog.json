@@ -353,44 +353,6 @@
       "meta": {}
     },
     {
-      "name": "connect_audio_ports",
-      "path": "/host-audio/jack/connect",
-      "description": "Connect a JACK output port to an input port on this computer, such as a sound card capture channel to an application or a PulseAudio input. Ports accept names or aliases. The result reads the graph back and says if another JACK client undid the change.",
-      "input_schema": {
-        "type": "object",
-        "properties": {
-          "source": {
-            "type": "string",
-            "description": "Output port, such as system:capture_1."
-          },
-          "destination": {
-            "type": "string",
-            "description": "Input port, such as jack_in:front-left."
-          },
-          "confirmed": {
-            "type": "boolean",
-            "description": "Set true only after the user agreed to the change a preview showed, together with that preview's preview_token. Leave it out to see what would change without changing anything."
-          },
-          "preview_token": {
-            "type": "string",
-            "description": "The preview_token from the preview of this exact change; required with confirmed=true."
-          }
-        },
-        "required": [
-          "source",
-          "destination"
-        ],
-        "additionalProperties": false
-      },
-      "destructive": false,
-      "method": "POST",
-      "requires_confirmation": true,
-      "read_only": false,
-      "confirmable": true,
-      "defaults": {},
-      "meta": {}
-    },
-    {
       "name": "create_ddm_domain",
       "path": "/ddm/domains",
       "description": "Create a domain on a logged-in DDM server.",
@@ -492,44 +454,6 @@
         "required": [
           "device",
           "flow_id"
-        ],
-        "additionalProperties": false
-      },
-      "destructive": true,
-      "method": "POST",
-      "requires_confirmation": true,
-      "read_only": false,
-      "confirmable": true,
-      "defaults": {},
-      "meta": {}
-    },
-    {
-      "name": "disconnect_audio_ports",
-      "path": "/host-audio/jack/disconnect",
-      "description": "Disconnect a JACK output port from an input port on this computer.",
-      "input_schema": {
-        "type": "object",
-        "properties": {
-          "source": {
-            "type": "string",
-            "description": "Output port."
-          },
-          "destination": {
-            "type": "string",
-            "description": "Input port."
-          },
-          "confirmed": {
-            "type": "boolean",
-            "description": "Set true only after the user agreed to the change a preview showed, together with that preview's preview_token. Leave it out to see what would change without changing anything."
-          },
-          "preview_token": {
-            "type": "string",
-            "description": "The preview_token from the preview of this exact change; required with confirmed=true."
-          }
-        },
-        "required": [
-          "source",
-          "destination"
         ],
         "additionalProperties": false
       },
@@ -661,7 +585,7 @@
     {
       "name": "find_channels",
       "path": "/devices",
-      "description": "Find anything that carries audio by name, such as 'tv speakers', 'vrroom' or 'chromium': Dante channels across the network, plus Shure wireless channels and the JACK ports, PulseAudio inputs, outputs and application streams on every computer running netaudio. Each match shows what feeds it, where it goes and whether it has signal right now; a channel on an offline device says so.",
+      "description": "Find Dante channels across the network by name, such as 'tv speakers'. Each match shows what feeds it, where it goes and whether it has signal right now; a channel on an offline device says so.",
       "input_schema": {
         "type": "object",
         "properties": {
@@ -1002,45 +926,6 @@
       "meta": {}
     },
     {
-      "name": "get_host_audio",
-      "path": "/host-audio",
-      "description": "A computer's audio: the JACK server (rate, buffer, xruns, clients, ports and connections), PulseAudio outputs, inputs and application streams, sound cards and which Dante device each card is, and recent changes. It reads this server's computer unless host names another one, such as studio-pc. Pick a section; client narrows connections and ports to one JACK client.",
-      "input_schema": {
-        "type": "object",
-        "properties": {
-          "section": {
-            "type": "string",
-            "enum": [
-              "summary",
-              "connections",
-              "ports",
-              "pulse",
-              "cards",
-              "changes"
-            ],
-            "default": "summary"
-          },
-          "client": {
-            "type": "string",
-            "description": "A JACK client name, such as system or jack_out."
-          },
-          "host": {
-            "type": "string",
-            "description": "Another computer running netaudio, such as studio-pc; defaults to this server's computer."
-          }
-        },
-        "required": [],
-        "additionalProperties": false
-      },
-      "destructive": false,
-      "method": "GET",
-      "requires_confirmation": false,
-      "read_only": true,
-      "confirmable": true,
-      "defaults": {},
-      "meta": {}
-    },
-    {
       "name": "get_issues",
       "path": "/issues",
       "description": "Problems detected on the network, grouped by kind and device, worst first. A failing route group names the transmitting device behind each channel. Devices that are off the network and routes waiting for them are not problems and are left out; get_routing with status waiting lists those routes, and naming an off device here shows its last report. Defaults to open issues; set state to resolved or all for history. Filter by device and page with limit; debug lists every issue separately.",
@@ -1193,21 +1078,13 @@
     {
       "name": "get_signal_levels",
       "path": "/metering/cache",
-      "description": "Whether audio is present. Without a device: for each device, the channels carrying signal with their dBFS level and how many are silent. With a device: the rx and tx channels with signal and their level, and the silent ones by name or number range. Devices with detailed metering are sampled on request. points measures named places anywhere in the chain instead: JACK ports, PulseAudio inputs, outputs and applications, Shure channels or Dante channels. Debug includes every channel and the raw meter codes. over_last_seconds, ending_at or listen_seconds report the recorded levels over a period instead of one sample, which is what to use for sound that comes and goes.",
+      "description": "Whether audio is present. Without a device: for each device, the channels carrying signal with their dBFS level and how many are silent. With a device: the rx and tx channels with signal and their level, and the silent ones by name or number range. Devices with detailed metering are sampled on request. Debug includes every channel and the raw meter codes. over_last_seconds, ending_at or listen_seconds report the recorded levels over a period instead of one sample, which is what to use for sound that comes and goes.",
       "input_schema": {
         "type": "object",
         "properties": {
           "device": {
             "type": "string",
             "description": "Device name, server name, or inventory ID as returned by list_devices."
-          },
-          "points": {
-            "type": "array",
-            "items": {
-              "type": "string"
-            },
-            "minItems": 1,
-            "description": "Places to measure, such as system:capture_1, default input, Discord or Wireless receiver ch1; put another computer's name first for its points, such as studio-pc default input."
           },
           "detail": {
             "type": "string",
@@ -1394,43 +1271,6 @@
       "meta": {}
     },
     {
-      "name": "link_audio_card",
-      "path": "/host-audio/cards",
-      "description": "Record which Dante device a sound card on this computer is, such as a Dante PCIe card or an AVIO USB adapter, so traces continue from the card's channels into Dante. Leave device empty to remove the link. Saved in the server's configuration.",
-      "input_schema": {
-        "type": "object",
-        "properties": {
-          "card": {
-            "type": "string",
-            "description": "ALSA card ID from get_host_audio section=cards."
-          },
-          "device": {
-            "type": "string",
-            "description": "Dante device name; empty removes the link."
-          },
-          "confirmed": {
-            "type": "boolean",
-            "description": "Set true only after the user agreed to the change a preview showed, together with that preview's preview_token. Leave it out to see what would change without changing anything."
-          },
-          "preview_token": {
-            "type": "string",
-            "description": "The preview_token from the preview of this exact change; required with confirmed=true."
-          }
-        },
-        "required": [
-          "card"
-        ],
-        "additionalProperties": false
-      },
-      "destructive": false,
-      "method": "POST",
-      "requires_confirmation": true,
-      "read_only": false,
-      "confirmable": true,
-      "defaults": {},
-      "meta": {}
-    },
-    {
       "name": "list_devices",
       "path": "/devices",
       "description": "Every known device keyed by its name: product, address, online state, management (and DDM domain), sample rate, latency, channel counts, route count and any failing routes. A device that is off the network shows only its product and when it was last seen; forget_device removes ones that no longer matter. Any tool's device argument takes these names. Use get_device for channels, routes, network and operation availability.",
@@ -1585,44 +1425,6 @@
         "additionalProperties": false
       },
       "destructive": true,
-      "method": "POST",
-      "requires_confirmation": true,
-      "read_only": false,
-      "confirmable": true,
-      "defaults": {},
-      "meta": {}
-    },
-    {
-      "name": "move_audio_stream",
-      "path": "/host-audio/pulse/move",
-      "description": "Move an application's playback stream to another PulseAudio output, or a recording stream to another input.",
-      "input_schema": {
-        "type": "object",
-        "properties": {
-          "stream": {
-            "type": "string",
-            "description": "Application name or stream number."
-          },
-          "destination": {
-            "type": "string",
-            "description": "PulseAudio output or input name."
-          },
-          "confirmed": {
-            "type": "boolean",
-            "description": "Set true only after the user agreed to the change a preview showed, together with that preview's preview_token. Leave it out to see what would change without changing anything."
-          },
-          "preview_token": {
-            "type": "string",
-            "description": "The preview_token from the preview of this exact change; required with confirmed=true."
-          }
-        },
-        "required": [
-          "stream",
-          "destination"
-        ],
-        "additionalProperties": false
-      },
-      "destructive": false,
       "method": "POST",
       "requires_confirmation": true,
       "read_only": false,
@@ -2173,85 +1975,6 @@
       "meta": {}
     },
     {
-      "name": "set_audio_mute",
-      "path": "/host-audio/pulse/mute",
-      "description": "Mute or unmute a PulseAudio output, input or application stream on this computer.",
-      "input_schema": {
-        "type": "object",
-        "properties": {
-          "target": {
-            "type": "string",
-            "description": "A PulseAudio output or input by name (jack_out, default output, default input), or an application's playback or recording stream by application name or stream number."
-          },
-          "mute": {
-            "type": "boolean"
-          },
-          "confirmed": {
-            "type": "boolean",
-            "description": "Set true only after the user agreed to the change a preview showed, together with that preview's preview_token. Leave it out to see what would change without changing anything."
-          },
-          "preview_token": {
-            "type": "string",
-            "description": "The preview_token from the preview of this exact change; required with confirmed=true."
-          }
-        },
-        "required": [
-          "target",
-          "mute"
-        ],
-        "additionalProperties": false
-      },
-      "destructive": false,
-      "method": "POST",
-      "requires_confirmation": true,
-      "read_only": false,
-      "confirmable": true,
-      "defaults": {},
-      "meta": {}
-    },
-    {
-      "name": "set_audio_volume",
-      "path": "/host-audio/pulse/volume",
-      "description": "Set the volume of a PulseAudio output, input or application stream on this computer.",
-      "input_schema": {
-        "type": "object",
-        "properties": {
-          "target": {
-            "type": "string",
-            "description": "A PulseAudio output or input by name (jack_out, default output, default input), or an application's playback or recording stream by application name or stream number."
-          },
-          "volume_percent": {
-            "type": "number",
-            "minimum": 0,
-            "maximum": 150
-          },
-          "volume_db": {
-            "type": "number",
-            "maximum": 11
-          },
-          "confirmed": {
-            "type": "boolean",
-            "description": "Set true only after the user agreed to the change a preview showed, together with that preview's preview_token. Leave it out to see what would change without changing anything."
-          },
-          "preview_token": {
-            "type": "string",
-            "description": "The preview_token from the preview of this exact change; required with confirmed=true."
-          }
-        },
-        "required": [
-          "target"
-        ],
-        "additionalProperties": false
-      },
-      "destructive": false,
-      "method": "POST",
-      "requires_confirmation": true,
-      "read_only": false,
-      "confirmable": true,
-      "defaults": {},
-      "meta": {}
-    },
-    {
       "name": "set_clock_source",
       "path": "/set-clock-source",
       "description": "Select an advertised clock source by its numeric code with readback.",
@@ -2413,39 +2136,6 @@
         "additionalProperties": false
       },
       "destructive": true,
-      "method": "POST",
-      "requires_confirmation": true,
-      "read_only": false,
-      "confirmable": true,
-      "defaults": {},
-      "meta": {}
-    },
-    {
-      "name": "set_default_audio_device",
-      "path": "/host-audio/pulse/default",
-      "description": "Make a PulseAudio output or input the default for new application streams on this computer.",
-      "input_schema": {
-        "type": "object",
-        "properties": {
-          "target": {
-            "type": "string",
-            "description": "A PulseAudio output or input name."
-          },
-          "confirmed": {
-            "type": "boolean",
-            "description": "Set true only after the user agreed to the change a preview showed, together with that preview's preview_token. Leave it out to see what would change without changing anything."
-          },
-          "preview_token": {
-            "type": "string",
-            "description": "The preview_token from the preview of this exact change; required with confirmed=true."
-          }
-        },
-        "required": [
-          "target"
-        ],
-        "additionalProperties": false
-      },
-      "destructive": false,
       "method": "POST",
       "requires_confirmation": true,
       "read_only": false,
@@ -3254,45 +2944,6 @@
       "meta": {}
     },
     {
-      "name": "trace_signal",
-      "path": "/host-audio/trace",
-      "description": "Follow audio through the whole chain from any point: Shure wireless channels, Dante channels and routes, this computer's sound cards, JACK ports and connections, and PulseAudio inputs, outputs and application streams, on this computer and on other computers running netaudio. Lists upstream and downstream steps with bounded level observations and identifies measured transitions to silence. Internal application routing is labeled as inferred. Separate hosts and batches have separate capture windows; unavailable levels remain unknown. Use it to answer why something can't be heard. Its answer field is a one-sentence reply to say first; the rest is detail.",
-      "input_schema": {
-        "type": "object",
-        "properties": {
-          "point": {
-            "type": "string",
-            "description": "Where to start: a Shure channel (Wireless receiver ch1), a Dante device (every routed channel, such as Stagebox), a Dante channel (Soundcard rx 1), a JACK port or alias (system:capture_1), a PulseAudio input or output (jack_in, default input), an application (Discord), or a TV, which traces the output of the computer the TV is showing when that is known. The user's own words work too (studio laptop, wireless mic), matching names loosely, including devices that are off the network. Points on this server's computer need no prefix; put another computer's name first for its points, such as studio-pc default input."
-          },
-          "direction": {
-            "type": "string",
-            "enum": [
-              "both",
-              "upstream",
-              "downstream"
-            ],
-            "default": "both"
-          },
-          "levels": {
-            "type": "boolean",
-            "default": true,
-            "description": "Measure levels at each step; about one second."
-          }
-        },
-        "required": [
-          "point"
-        ],
-        "additionalProperties": false
-      },
-      "destructive": false,
-      "method": "POST",
-      "requires_confirmation": false,
-      "read_only": true,
-      "confirmable": true,
-      "defaults": {},
-      "meta": {}
-    },
-    {
       "name": "unlock_device",
       "path": "/unlock",
       "description": "Unlock a locked device using its PIN.",
@@ -3444,8 +3095,7 @@
     "invoke_tool",
     "list_devices",
     "set_subscriptions",
-    "show_routing_matrix",
-    "trace_signal"
+    "show_routing_matrix"
   ],
   "resources": [
     {
@@ -3593,19 +3243,11 @@
       "name": "Signal levels",
       "description": "Latest signal level per channel for devices that are being metered.",
       "tool_name": "get_signal_levels",
-      "tool_description": "Whether audio is present. Without a device: for each device, the channels carrying signal with their dBFS level and how many are silent. With a device: the rx and tx channels with signal and their level, and the silent ones by name or number range. Devices with detailed metering are sampled on request. points measures named places anywhere in the chain instead: JACK ports, PulseAudio inputs, outputs and applications, Shure channels or Dante channels. Debug includes every channel and the raw meter codes. over_last_seconds, ending_at or listen_seconds report the recorded levels over a period instead of one sample, which is what to use for sound that comes and goes.",
+      "tool_description": "Whether audio is present. Without a device: for each device, the channels carrying signal with their dBFS level and how many are silent. With a device: the rx and tx channels with signal and their level, and the silent ones by name or number range. Devices with detailed metering are sampled on request. Debug includes every channel and the raw meter codes. over_last_seconds, ending_at or listen_seconds report the recorded levels over a period instead of one sample, which is what to use for sound that comes and goes.",
       "tool_properties": {
         "device": {
           "type": "string",
           "description": "Device name, server name, or inventory ID as returned by list_devices."
-        },
-        "points": {
-          "type": "array",
-          "items": {
-            "type": "string"
-          },
-          "minItems": 1,
-          "description": "Places to measure, such as system:capture_1, default input, Discord or Wireless receiver ch1; put another computer's name first for its points, such as studio-pc default input."
         },
         "detail": {
           "type": "string",
@@ -5208,93 +4850,6 @@
         "transmitter",
         "wireless"
       ],
-      "trace_signal": [
-        "application",
-        "audio",
-        "chain",
-        "discord",
-        "follow",
-        "hear",
-        "jack",
-        "mic",
-        "microphone",
-        "path",
-        "pulse",
-        "pulseaudio",
-        "silence",
-        "silent",
-        "sound",
-        "trace",
-        "where"
-      ],
-      "get_host_audio": [
-        "alsa",
-        "card",
-        "computer",
-        "host",
-        "jack",
-        "linux",
-        "pulse",
-        "pulseaudio",
-        "xrun",
-        "xruns"
-      ],
-      "connect_audio_ports": [
-        "computer",
-        "connect",
-        "jack",
-        "patch",
-        "port",
-        "route"
-      ],
-      "disconnect_audio_ports": [
-        "computer",
-        "disconnect",
-        "jack",
-        "port",
-        "unpatch"
-      ],
-      "set_audio_volume": [
-        "application",
-        "computer",
-        "louder",
-        "pulse",
-        "pulseaudio",
-        "quieter",
-        "volume"
-      ],
-      "set_audio_mute": [
-        "application",
-        "computer",
-        "mute",
-        "pulse",
-        "pulseaudio",
-        "unmute"
-      ],
-      "set_default_audio_device": [
-        "default",
-        "input",
-        "microphone",
-        "output",
-        "pulseaudio",
-        "speakers"
-      ],
-      "move_audio_stream": [
-        "application",
-        "input",
-        "move",
-        "output",
-        "pulseaudio",
-        "stream"
-      ],
-      "link_audio_card": [
-        "alsa",
-        "card",
-        "computer",
-        "link",
-        "pcie",
-        "usb"
-      ],
       "set_wireless_value": [
         "frequency",
         "gain",
@@ -5347,19 +4902,6 @@
       ]
     },
     "categories": [
-      [
-        "this computer's audio",
-        [
-          "host_audio",
-          "audio_ports",
-          "audio_volume",
-          "audio_mute",
-          "audio_device",
-          "audio_stream",
-          "audio_card",
-          "trace_signal"
-        ]
-      ],
       [
         "Dante Domain Manager",
         [

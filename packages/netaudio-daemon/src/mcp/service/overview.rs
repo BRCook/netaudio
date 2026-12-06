@@ -1,24 +1,6 @@
 use super::*;
 
 impl Service {
-    pub(super) fn instructions(&self) -> String {
-        let mut instructions = INSTRUCTIONS.to_owned();
-        if !self.observations.elsewhere.is_empty() {
-            instructions.push_str(" NetAudio cannot do these; name where they are done: ");
-            instructions.push_str(
-                &self
-                    .observations
-                    .elsewhere
-                    .iter()
-                    .map(|(task, provider)| format!("{task}: {provider}"))
-                    .collect::<Vec<_>>()
-                    .join("; "),
-            );
-            instructions.push('.');
-        }
-        instructions
-    }
-
     pub(super) async fn network_overview(&self) -> Result<Value, CallError> {
         let records = self.model.records()?;
         let managed = self.managed.status()?;
@@ -85,22 +67,10 @@ impl Service {
         value["as_of"] = json!(now);
         value["local_time"] = json!(now);
         value["streams"] = views::overview::streams(&self.stream_health(&records));
-        if let Some(signal) = &self.signal {
-            match signal.overview().await {
-                Ok(Value::Object(fields)) => value
-                    .as_object_mut()
-                    .expect("constructed overview")
-                    .extend(fields),
-                Ok(_) => return Err(CallError::invalid("Host overview has an invalid shape")),
-                Err(error) => value["host_audio_error"] = json!(error.to_string()),
-            }
-        }
         let wireless = self.shure.records()?;
-        if self.signal.is_none() {
-            let conditions = views::wireless::conditions(&wireless);
-            if !conditions.is_empty() {
-                value["other_problems"] = json!(conditions);
-            }
+        let conditions = views::wireless::conditions(&wireless);
+        if !conditions.is_empty() {
+            value["other_problems"] = json!(conditions);
         }
         if wireless
             .as_object()
@@ -109,16 +79,11 @@ impl Service {
             value["wireless"] =
                 views::wireless::view(&wireless, &records, &self.shure.correlations.snapshot()?);
         }
-        match self.observations.outlets().await {
-            Ok(outlets) if !outlets.is_empty() => value["power_outlets"] = json!(outlets),
-            Ok(_) => {}
-            Err(error) => value["power_outlets_error"] = json!(error.to_string()),
-        }
         let problems = value["open_issue_count"].as_u64().unwrap_or_default();
         let other = value["other_problems"].as_array().map_or(0, Vec::len);
         let stream_problems = value["streams"]["problems"].as_array().map_or(0, Vec::len);
         value["answer"] = json!(format!(
-            "{online} Dante devices are observed online; {problems} open device issues, {stream_problems} stream findings, and {other} host or wireless findings. Missing measurements remain unknown."
+            "{online} Dante devices are observed online; {problems} open device issues, {stream_problems} stream findings, and {other} wireless findings. Missing measurements remain unknown."
         ));
         Ok(views::compact(value))
     }
@@ -164,53 +129,5 @@ impl Service {
             "problems": problems,
             "detail": "get_device_diagnostics with a device shows its flows; missing or stale telemetry does not establish stream health",
         })
-    }
-
-    pub(super) async fn annotate_computers(
-        &self,
-        value: &mut Value,
-        device: Option<&str>,
-    ) -> Result<(), CallError> {
-        if let Some(signal) = &self.signal {
-            match signal.computers().await {
-                Ok(computers) => {
-                    if let Some(device) = device {
-                        if let Some(computer) = computers.get(device) {
-                            value["computer"] = json!(computer);
-                        }
-                    } else {
-                        for (name, computer) in computers {
-                            if value[&name].is_object() {
-                                value[&name]["computer"] = json!(computer);
-                            }
-                        }
-                    }
-                }
-                Err(error) => value["host_audio_error"] = json!(error.to_string()),
-            }
-        }
-        if device.is_none() {
-            match self.observations.outlets().await {
-                Ok(outlets) => {
-                    if let Some(devices) = value.as_object_mut() {
-                        for (name, value) in devices {
-                            if value.get("last_seen").is_some()
-                                && let Some(outlet) =
-                                    crate::host_audio::observations::outlet_for(name, &outlets)
-                            {
-                                value["power"] = json!(format!(
-                                    "plugged into power outlet {} ({}), which reports {}",
-                                    views::text(&outlet["outlet"]),
-                                    views::text(&outlet["name"]),
-                                    views::text(&outlet["state"])
-                                ));
-                            }
-                        }
-                    }
-                }
-                Err(error) => value["power_outlets_error"] = json!(error.to_string()),
-            }
-        }
-        Ok(())
     }
 }

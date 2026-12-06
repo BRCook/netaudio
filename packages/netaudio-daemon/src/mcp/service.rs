@@ -13,16 +13,13 @@ use std::sync::Arc;
 use tokio_util::sync::CancellationToken;
 
 mod cache;
-mod host_audio;
+mod overview;
 mod presets;
 
 const METER_SNAPSHOT_CONCURRENCY: usize = 16;
 const INSTRUCTIONS: &str = "Use get_network_overview for network health, get_routing for the patch, find_channels to locate channels by label, and get_device for details. Use discover_tools to find other operations and their exact schemas, then invoke_tool to run them. Before a write, call it without confirmed to see the proposed change. Tell the user what will change and wait for agreement, then confirm with the preview_token. A device that is off the network and routes waiting for it are not failures. Preserve source timestamps and distinguish command acceptance from observed device state.";
 
 pub struct Service {
-    host_audio: Option<Arc<crate::host_audio::manager::Manager>>,
-    signal: Option<Arc<crate::host_audio::signal::Service>>,
-    observations: Arc<crate::host_audio::observations::Observations>,
     pub catalog: Catalog,
     pub information: Arc<Value>,
     pub model: Arc<ReadModel>,
@@ -41,9 +38,6 @@ pub struct Service {
 }
 
 pub struct Dependencies {
-    pub host_audio: Option<Arc<crate::host_audio::manager::Manager>>,
-    pub signal: Option<Arc<crate::host_audio::signal::Service>>,
-    pub observations: Arc<crate::host_audio::observations::Observations>,
     pub model: Arc<ReadModel>,
     pub information: Arc<Value>,
     pub registry: Arc<DeviceRegistry>,
@@ -91,9 +85,6 @@ impl From<anyhow::Error> for CallError {
 impl Service {
     pub fn new(dependencies: Dependencies) -> anyhow::Result<Arc<Self>> {
         let Dependencies {
-            host_audio,
-            signal,
-            observations,
             model,
             information,
             registry,
@@ -120,9 +111,7 @@ impl Service {
                 Arc::clone(&presets),
                 Arc::clone(&managed),
                 Arc::clone(&shure),
-                host_audio.clone(),
-            )
-            .with_signal(signal.clone()),
+            ),
             registry,
             model,
             metering,
@@ -131,9 +120,6 @@ impl Service {
             presets,
             managed,
             shure,
-            host_audio,
-            signal,
-            observations,
             overview: cache::ViewCache::default(),
             device_list: cache::ViewCache::default(),
         }))
@@ -163,7 +149,7 @@ impl Service {
                     "tools": {"listChanged": false},
                 },
                 "serverInfo": self.identity(),
-                "instructions": self.instructions(),
+                "instructions": INSTRUCTIONS,
                 }))
             }
             "server/discover" => Ok(json!({
@@ -173,7 +159,7 @@ impl Service {
                     "resources": {"listChanged": true},
                     "tools": {"listChanged": true},
                 },
-                "instructions": self.instructions(),
+                "instructions": INSTRUCTIONS,
             })),
             "ping" => Ok(json!({})),
             "tools/list" => Ok(self.catalog.public_tools.clone()),
@@ -349,19 +335,6 @@ impl Service {
         if tool.definition.name == "get_network_overview" {
             return self.network_overview().await;
         }
-        if tool.definition.name == "trace_signal" {
-            let service = self
-                .signal
-                .as_ref()
-                .ok_or_else(|| CallError::invalid("Host audio support is not running"))?;
-            let request = serde_json::from_value(arguments.clone())
-                .map_err(|error| CallError::invalid(error.to_string()))?;
-            let outcome = service.trace(request).await?;
-            if outcome.status >= 400 {
-                return Err(CallError::invalid(views::text(&outcome.body["error"])));
-            }
-            return Ok(views::compact(outcome.body));
-        }
         match tool.definition.name.as_str() {
             "get_ddm_status" => return Ok(self.managed.status()?),
             "get_ddm_connections" => return Ok(self.managed.connections()?),
@@ -440,13 +413,9 @@ impl Service {
                 .map_err(anyhow::Error::from)?;
             let mut view = views::issues_view(&page, &request, &records);
             if arguments["device"].is_null() {
-                let conditions = if let Some(signal) = &self.signal {
-                    signal.conditions().await?
-                } else {
-                    views::wireless::conditions(&self.shure.records()?)
-                };
+                let conditions = views::wireless::conditions(&self.shure.records()?);
                 if !conditions.is_empty() {
-                    view["host_and_wireless"] = json!(conditions);
+                    view["wireless_problems"] = json!(conditions);
                 }
             }
             return Ok(view);
@@ -533,17 +502,6 @@ impl Service {
             self.model.records()?
         };
         let payload = match name {
-            "get_host_audio" => {
-                let manager = self
-                    .host_audio
-                    .as_ref()
-                    .ok_or_else(|| CallError::invalid("Host audio support is not running"))?;
-                let outcome = manager.read(arguments["host"].as_str()).await?;
-                if outcome.status >= 400 {
-                    return Err(CallError::invalid(views::text(&outcome.body["error"])));
-                }
-                views::host_audio::view(&outcome.body, arguments)?
-            }
             "get_wireless_devices" => {
                 let mut result = views::wireless::view(
                     &self.shure.records()?,
@@ -596,11 +554,9 @@ impl Service {
             "get_server_info" => self.information.as_ref().clone(),
             "list_devices" => {
                 let managed = self.managed.status()?;
-                let mut view = self.device_list.read(&records, &managed, None, || {
+                self.device_list.read(&records, &managed, None, || {
                     views::device_list(&records, managed["fresh"] == true)
-                })?;
-                self.annotate_computers(&mut view, None).await?;
-                view
+                })?
             }
             "get_device" => {
                 let device = require_device(&records, &arguments["device"])?;
@@ -624,8 +580,6 @@ impl Service {
                     );
                     view["state"] = json!(format!("{state}; this is how it was then"));
                 }
-                self.annotate_computers(&mut view, device["name"].as_str())
-                    .await?;
                 view
             }
             "get_device_record" => {
@@ -657,20 +611,6 @@ impl Service {
             "find_channels" => {
                 let mut found = views::find_channels(&records, arguments);
                 views::channel_signals(&mut found, &self.registry.metering.cached()?, &records);
-                if arguments["channel_type"]
-                    .as_str()
-                    .is_none_or(|kind| kind == "any")
-                    && let Some(signal) = &self.signal
-                {
-                    match signal
-                        .find(arguments["query"].as_str().unwrap_or_default())
-                        .await
-                    {
-                        Ok(Some(hosts)) => found["jack_pulseaudio_and_wireless"] = hosts,
-                        Ok(None) => {}
-                        Err(error) => found["host_audio_error"] = json!(error.to_string()),
-                    }
-                }
                 found
             }
             _ => return Err(CallError::unavailable(name)),
@@ -686,45 +626,6 @@ impl Service {
     }
 
     async fn signal_levels(&self, arguments: &Value) -> Result<Value, CallError> {
-        if !arguments["points"].is_null() {
-            let service = self
-                .signal
-                .as_ref()
-                .ok_or_else(|| CallError::invalid("Host audio support is not running"))?;
-            let points = match &arguments["points"] {
-                Value::String(point) => vec![point.clone()],
-                Value::Array(points) => points
-                    .iter()
-                    .map(|point| {
-                        point
-                            .as_str()
-                            .map(str::to_owned)
-                            .ok_or_else(|| CallError::invalid("Signal points must be strings"))
-                    })
-                    .collect::<Result<Vec<_>, _>>()?,
-                _ => {
-                    return Err(CallError::invalid(
-                        "points must be a string or list of strings",
-                    ));
-                }
-            };
-            let period = views::signal_history::HistoryRequest::parse(
-                arguments,
-                chrono::Utc::now().timestamp(),
-            )
-            .map_err(|error| CallError::invalid(error.to_string()))?;
-            let outcome = service
-                .points(
-                    crate::host_audio::signal::PointsRequest {
-                        points,
-                        seconds: 0.5,
-                    },
-                    period,
-                )
-                .await?;
-            return Ok(outcome.body);
-        }
-
         let period =
             views::signal_history::HistoryRequest::parse(arguments, chrono::Utc::now().timestamp())
                 .map_err(|error| CallError::invalid(error.to_string()))?;
@@ -816,19 +717,6 @@ impl Service {
 
         if !unavailable.is_empty() {
             result["unavailable"] = json!(unavailable);
-        }
-
-        if arguments["device"].is_null()
-            && arguments["detail"] != "debug"
-            && let Some(signal) = &self.signal
-        {
-            match signal.now_playing(0.5).await {
-                Ok(playing) => {
-                    result["playing_now"] = playing["computers"].clone();
-                    result["playing_notes"] = playing["notes"].clone();
-                }
-                Err(error) => result["playing_notes"] = json!([error.to_string()]),
-            }
         }
 
         Ok(result)

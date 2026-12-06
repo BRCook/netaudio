@@ -31,7 +31,6 @@ enum Request {
     RememberWireless(Value, oneshot::Sender<Result<()>>),
     Forget(Forget),
     Operation(Box<OperationRequest>, oneshot::Sender<Result<Value>>),
-    HostAudio(Box<JournalEvent>, oneshot::Sender<Result<()>>),
     Clear(oneshot::Sender<Result<Value>>),
     Source(Event, String),
     Gap(String, String),
@@ -70,21 +69,6 @@ impl Journal {
         result
             .await
             .context("journal overview request ended without a result")?
-    }
-
-    pub async fn host_audio(&self, event: JournalEvent) -> Result<()> {
-        anyhow::ensure!(
-            event.kind == super::model::EventKind::HostAudioChanged,
-            "Host audio journal entry has an invalid event kind"
-        );
-        let (reply, result) = oneshot::channel();
-        self.requests
-            .send(Request::HostAudio(Box::new(event), reply))
-            .await
-            .context("Event journal stopped")?;
-        result
-            .await
-            .context("Host audio journal request ended without a result")?
     }
 
     pub async fn wireless_devices(&self) -> Result<Value> {
@@ -301,14 +285,6 @@ impl Worker {
 
                     if let Some(error) = failed {
                         bail!("event journal append failed: {error}");
-                    }
-                }
-                Request::HostAudio(event, reply) => {
-                    let result = self.persist_changes(vec![*event], &[]).map(|_| ());
-                    let failed = result.as_ref().err().map(ToString::to_string);
-                    let _ = reply.send(result);
-                    if let Some(error) = failed {
-                        bail!("Host audio journal save failed: {error}");
                     }
                 }
                 Request::Issues(filter, reply) => {

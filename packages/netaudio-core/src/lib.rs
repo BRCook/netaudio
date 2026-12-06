@@ -26,7 +26,6 @@ pub mod heartbeat;
 pub mod heartbeat_clock;
 pub mod heartbeat_connection_health;
 pub mod heartbeat_interface_traffic;
-pub mod host_audio;
 pub mod inventory;
 pub mod latency_configuration;
 pub mod lock;

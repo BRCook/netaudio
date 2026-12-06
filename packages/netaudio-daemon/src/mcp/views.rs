@@ -2,7 +2,6 @@ mod channels;
 mod clock;
 mod diagnostics;
 mod flows;
-pub mod host_audio;
 mod issues;
 mod journal;
 pub mod managed;
