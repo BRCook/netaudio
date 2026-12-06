@@ -1,11 +1,9 @@
-pub mod authorization;
 pub mod capture;
 pub mod configuration;
 pub mod devices;
 pub mod events;
 pub mod http;
 pub mod managed;
-pub mod mcp;
 pub mod monitoring;
 pub mod network;
 pub mod preferences;

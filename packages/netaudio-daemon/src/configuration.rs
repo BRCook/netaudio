@@ -73,12 +73,6 @@ impl Configuration {
         Ok(self.directory()?.join(PREFERENCES_FILE))
     }
 
-    pub fn mcp_enabled(&self) -> Result<bool> {
-        self.daemon.get("mcp").map_or(Ok(false), |value| {
-            value.as_bool().context("daemon.mcp must be true or false")
-        })
-    }
-
     pub fn preset_directory(&self) -> Result<PathBuf> {
         match self.profile.get("preset_directory") {
             Some(value) => {

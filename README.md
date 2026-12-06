@@ -26,6 +26,7 @@ This particular fork is designed to be packaged with other software, and thus is
 | Create several multicast flows at once (`flow create-batch`, Channels per flow) | CLI and web UI |
 | Patch one device to another 1:1 in one step (Routing → Patch 1:1) | Web UI |
 | Remove the native audio and video endpoint, the JACK and PulseAudio host workers, the daemon's host audio feature, and NumPy, JACK-Client and pulsectl-asyncio | Packaging |
+| Remove the MCP server, its OAuth sign-in and the `daemon mcp-*` commands | Daemon and CLI |
 | Leave the web UI files out of the wheel; the daemon contains them | Packaging |
 | Drop `cryptography`: the daemon creates its own TLS certificate, and `netaudio daemon tls` no longer lists a named certificate's names and expiry date | CLI |
 | Keep the event journal within 100,000 events or 1 GB (`event_journal_retention`, `event_journal_maximum_megabytes`) | Daemon |

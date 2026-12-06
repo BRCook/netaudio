@@ -40,10 +40,6 @@ impl Advertisement {
             ),
         ]);
 
-        if let Some(path) = information["mcp"]["path"].as_str() {
-            properties.insert("mcp_path".to_owned(), path.to_owned());
-        }
-
         for (property, field) in [
             ("server_version", "version"),
             ("git_revision", "git_revision"),

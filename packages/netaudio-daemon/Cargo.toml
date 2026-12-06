@@ -23,7 +23,6 @@ hyper-util = { version = "0.1", features = ["server-auto", "service", "tokio"] }
 hostname = "0.4"
 hex = "0.4"
 if-watch = { version = "3.2.2", default-features = false, features = ["tokio"] }
-jsonschema = { version = "0.59", default-features = false }
 mdns-sd = "=0.21.5"
 netaudio-core = { path = "../netaudio-core", features = ["schema"] }
 notify = "8.2"
@@ -43,8 +42,6 @@ serde.workspace = true
 serde_json.workspace = true
 sha2 = "0.10"
 socket2 = { version = "0.6", features = ["all"] }
-strsim = "0.11"
-subtle = "2"
 tar = "0.4.45"
 tempfile = "3"
 time = "0.3"

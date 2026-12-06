@@ -1,7 +1,6 @@
-use crate::authorization::AuthorizationStore;
 use crate::configuration::{Configuration, DEFAULT_HTTP_PORT, http_address};
 use crate::devices::{discovery, registry::DeviceRegistry};
-use crate::http::{ApiError, AuthorizationService, ConnectionContext, inventory};
+use crate::http::{ApiError, ConnectionContext, inventory};
 use crate::monitoring::multicast::MulticastReceiver;
 use crate::network::{NetworkMonitor, NetworkSnapshot};
 use crate::preferences::Preferences;
@@ -46,7 +45,6 @@ pub async fn run(
     options: RuntimeOptions,
     cancellation: CancellationToken,
 ) -> Result<()> {
-    let mcp_enabled = configuration.mcp_enabled()?;
     let network = NetworkMonitor::new()?;
     let snapshots = network.subscribe();
     let initial_network = snapshots.borrow().clone();
@@ -228,12 +226,6 @@ pub async fn run(
         "build_id": env!("NETAUDIO_BUILD_ID"),
         "public_api": crate::http::versioning::descriptor(),
         "started_at": chrono::Utc::now().to_rfc3339_opts(chrono::SecondsFormat::Secs, true),
-        "mcp": if mcp_enabled { json!({
-            "enabled": true,
-            "path": "/mcp",
-            "protocol_version": crate::mcp::protocol::LEGACY_VERSION,
-            "transport": "streamable-http",
-        }) } else { json!({"enabled": false}) },
     }));
     let relay = crate::relay::Advertisement::new(
         &information,
@@ -264,30 +256,12 @@ pub async fn run(
     let presets = Arc::new(crate::presets::Service::new(
         configuration.preset_directory()?,
     ));
-    let mcp = if mcp_enabled {
-        Some(crate::mcp::service::Service::new(
-            crate::mcp::service::Dependencies {
-                model: Arc::clone(&model),
-                information: Arc::clone(&information),
-                registry: Arc::clone(&devices),
-                metering: Arc::clone(&meter_streams),
-                cancellation: lifetime.clone(),
-                journal: Arc::clone(&journal),
-                presets: Arc::clone(&presets),
-                managed: Arc::clone(&managed),
-                shure: Arc::clone(&shure),
-            },
-        )?)
-    } else {
-        None
-    };
-    let apps = mcp.as_ref().map(|service| Arc::clone(&service.apps));
     let state = Arc::new(ServerState {
         information,
         cancellation: cancellation.clone(),
     });
     let sessions = Arc::new(crate::managed::sessions::Sessions::default());
-    let mut router = inventory::router(Arc::clone(&model))
+    let router = inventory::router(Arc::clone(&model))
         .merge(crate::http::shure::router(Arc::clone(&shure)))
         .merge(crate::http::managed::router(
             Arc::clone(&managed),
@@ -314,16 +288,6 @@ pub async fn run(
             Arc::clone(&journal),
             Arc::clone(&devices),
         ));
-    if let Some(mcp) = mcp {
-        let authorization = Arc::new(AuthorizationStore::new(preferences));
-        let oauth = AuthorizationService::new(Arc::clone(&authorization));
-        router = router.merge(oauth.router()).merge(crate::http::mcp::router(
-            mcp,
-            authorization,
-            oauth,
-            lifetime.clone(),
-        ));
-    }
     let router = router
         .merge(
             Router::new()
@@ -414,9 +378,6 @@ pub async fn run(
         lifetime.clone(),
     ));
     tasks.spawn(meter_streams.run());
-    if let Some(apps) = apps {
-        tasks.spawn(apps.run());
-    }
     tasks.spawn(network.run(lifetime.clone()));
     let (shure_initialized, shure_ready) = tokio::sync::oneshot::channel();
     tasks.spawn(shure.run(lifetime.clone(), shure_initialized));
