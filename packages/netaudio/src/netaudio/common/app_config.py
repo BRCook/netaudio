@@ -52,6 +52,7 @@ class AppSettings:
         )
         self.metering_port: int = int(os.environ.get("NETAUDIO_METERING_PORT", DEFAULT_MULTICAST_METERING_PORT))
         self._daemon_port: int | None = None
+        self.daemon_socket: str | None = os.environ.get("NETAUDIO_SOCKET") or None
         self.dbus_enabled: bool = os.environ.get("NETAUDIO_DBUS", "").lower() in ("1", "true", "yes")
         self.lock_state_timeout: float = float(os.environ.get("NETAUDIO_LOCK_STATE_TIMEOUT", 4))
         self.stale_device_minutes: float = DEFAULT_STALE_DEVICE_MINUTES

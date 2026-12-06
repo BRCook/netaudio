@@ -30,6 +30,8 @@ This particular fork is designed to be packaged with other software, and thus is
 | Remove the MCP server, its OAuth sign-in and the `daemon mcp-*` commands | Daemon and CLI |
 | API version 2: every request must send `NetAudio-API-Version: 2` (or `api_version=2` in the query), so clients written for upstream's API 1 are refused | API |
 | Name devices by MAC address in any request, including a subscription's transmitter, so requests keep working after a rename | API |
+| Serve the API, web UI and event stream on a Unix socket, and record the client's Unix user with each operation in the event journal. The CLI uses the socket when it finds one. | Daemon and CLI |
+| Turn the TCP port off (`tcp = false`), for a daemon that only listens on its socket | Daemon |
 | Leave the web UI files out of the wheel; the daemon contains them | Packaging |
 | Drop `cryptography`: the daemon creates its own TLS certificate, and `netaudio daemon tls` no longer lists a named certificate's names and expiry date | CLI |
 | Keep the event journal within 100,000 events or 1 GB (`event_journal_retention`, `event_journal_maximum_megabytes`) | Daemon |
@@ -155,6 +157,16 @@ port = 4780
 To serve plain HTTP on the network instead, set `no_ssl = true` under `[daemon]`.
 
 To keep the API off the network, bind the plain HTTP listener to loopback with `listen = "127.0.0.1"` under `[daemon]`, `netaudio daemon run --listen 127.0.0.1`, or `NETAUDIO_LISTEN=127.0.0.1`. Discovery and device control still use the Dante network as usual, and the local CLI and browser keep working over loopback. An HTTPS listener, if TLS is enabled, still faces the network, so combine this with `no_ssl = true` for a loopback-only daemon.
+
+On Linux, the daemon also listens on a Unix socket, `brcook-netaudio/api.sock` under `XDG_RUNTIME_DIR`, with mode 0660. As a system service with `RuntimeDirectory=brcook-netaudio`, it uses `/run/brcook-netaudio/api.sock`. The CLI tries the system service's socket first, then your own, then port 4780. To choose another path, or turn the socket off:
+
+```toml
+[daemon]
+socket = "/path/to/api.sock"  # or false for no socket
+tcp = false                   # listen on the socket only
+```
+
+`--socket` and `NETAUDIO_SOCKET` set the path for both the CLI and the daemon. `NETAUDIO_TCP=false` turns the TCP port off. With `tcp = false`, the daemon doesn't serve HTTP or HTTPS on the network or advertise itself over mDNS.
 
 For a Dante Domain Manager network, `netaudio ddm login --default` guides you through connecting to a server and choosing a domain.
 

@@ -71,6 +71,8 @@ def _run_foreground(daemon_port, listen=None):
     arguments = [str(executable), "--port", str(effective_port)]
     if listen:
         arguments.extend(["--listen", listen])
+    if app_settings.daemon_socket:
+        arguments.extend(["--socket", app_settings.daemon_socket])
     if app_settings.interface:
         arguments.extend(["--interface", app_settings.interface])
     if state.capture:

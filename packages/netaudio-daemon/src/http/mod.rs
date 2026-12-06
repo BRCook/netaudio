@@ -15,7 +15,7 @@ mod visibility;
 pub mod web;
 
 pub use body::RequestBody;
-pub use connection::ConnectionContext;
+pub use connection::{ConnectionContext, UnixPeer};
 pub use response::ApiError;
 
 pub const MAXIMUM_REQUEST_BYTES: usize = 8 * 1024 * 1024;

@@ -169,6 +169,12 @@ def _global_options(
         help="Use only this network interface for discovery and device control.",
         envvar="NETAUDIO_INTERFACE",
     ),
+    daemon_socket: Optional[str] = typer.Option(
+        None,
+        "--socket",
+        help="Path to the daemon's Unix socket. Defaults to the system service's socket, then your own daemon's.",
+        envvar="NETAUDIO_SOCKET",
+    ),
     ddm_context: Optional[str] = typer.Option(
         None,
         "--context",
@@ -233,6 +239,8 @@ def _global_options(
 
     if interface:
         settings.interface = interface
+    if daemon_socket:
+        settings.daemon_socket = daemon_socket
 
     effective_level = "DEBUG" if debug else log_level.upper()
     numeric_level = getattr(logging, effective_level, None)

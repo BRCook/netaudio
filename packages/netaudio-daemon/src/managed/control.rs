@@ -270,7 +270,11 @@ impl Registry {
     pub async fn control(&self, request: DeviceRequest) -> Result<ControlCompletion, ControlError> {
         let (response, received) = tokio::sync::oneshot::channel();
         self.requests
-            .try_send(Request::Control { request, response })
+            .try_send(Request::Control {
+                request,
+                requester: crate::requester::handle(),
+                response,
+            })
             .map_err(|_| {
                 ControlError::Unavailable("Managed operation queue is unavailable".into())
             })?;

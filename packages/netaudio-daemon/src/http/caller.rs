@@ -12,7 +12,11 @@ pub async fn identify(
     next: Next,
 ) -> Response {
     let caller = caller(&sessions, &request);
-    caller.scope(next.run(request)).await
+    let requester = request
+        .extensions()
+        .get::<ConnectionContext>()
+        .map_or_else(|| Arc::from("tcp"), ConnectionContext::requester);
+    crate::requester::scope(requester, caller.scope(next.run(request))).await
 }
 
 fn caller(sessions: &Sessions, request: &Request) -> Caller {

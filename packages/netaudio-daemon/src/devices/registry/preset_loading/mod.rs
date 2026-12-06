@@ -227,7 +227,8 @@ impl DeviceRegistry {
         let registry = Arc::clone(self);
         let (sender, receiver) = oneshot::channel();
         let caller = crate::managed::sessions::Caller::current();
-        self.tasks.spawn(caller.scope(async move {
+        let requester = crate::requester::handle();
+        self.tasks.spawn(crate::requester::within(requester, caller.scope(async move {
             let _permit = permit;
             let _serial = serial;
             let prepare = async {
@@ -266,7 +267,7 @@ impl DeviceRegistry {
             if sender.send(result).is_err() {
                 tracing::info!("preset operation completed after its caller disconnected");
             }
-        }));
+        })));
         receiver.await.map_err(|error| {
             Error::Internal(anyhow::anyhow!("preset operation worker stopped: {error}"))
         })?

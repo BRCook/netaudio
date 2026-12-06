@@ -336,8 +336,13 @@ def windows_task_run() -> None:
 
 
 def spawn_detached(daemon_port: int | None) -> Path:
+    from netaudio.common.app_config import settings as app_settings
+
     log_path = ensure_log_directory()
-    command = [executable_path(), "daemon", "run"]
+    command = [executable_path()]
+    if app_settings.daemon_socket:
+        command.extend(["--socket", app_settings.daemon_socket])
+    command.extend(["daemon", "run"])
     if daemon_port:
         command.extend(["--port", str(daemon_port)])
     options = {}

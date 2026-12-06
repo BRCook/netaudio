@@ -5,13 +5,35 @@ use url::Url;
 
 #[derive(Clone, Debug)]
 pub struct ConnectionContext {
+    /// The client's address. A Unix socket client shows as 127.0.0.1, with
+    /// the same access as a loopback TCP client.
     pub peer: SocketAddr,
     pub encrypted: bool,
     pub listener_port: u16,
     pub trusted_proxies: Arc<[IpAddr]>,
+    /// The client process's credentials, for a request on the Unix socket.
+    pub unix: Option<Arc<UnixPeer>>,
+}
+
+/// The process at the other end of a Unix socket connection.
+#[derive(Clone, Debug)]
+pub struct UnixPeer {
+    pub uid: u32,
+    pub gid: u32,
+    pub pid: Option<i32>,
+    /// The user name for `uid`, or the number when it has no name.
+    pub user: Arc<str>,
 }
 
 impl ConnectionContext {
+    /// Who the journal records for this connection's requests.
+    pub fn requester(&self) -> Arc<str> {
+        match &self.unix {
+            Some(peer) => Arc::clone(&peer.user),
+            None => Arc::from("tcp"),
+        }
+    }
+
     pub fn trusts_forwarding(&self) -> bool {
         self.peer.ip().is_loopback() || self.trusted_proxies.contains(&self.peer.ip())
     }

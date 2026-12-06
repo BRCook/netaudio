@@ -165,6 +165,10 @@ pub struct JournalEvent {
     pub final_operation_state: Option<String>,
     pub persistence_request_acknowledgement: Value,
     pub persistence_confirmation: Option<bool>,
+    /// The Unix user of the socket client that requested the operation, or
+    /// "tcp" for a request on the TCP port.
+    #[serde(default)]
+    pub requested_by: Option<String>,
 }
 
 impl JournalEvent {
@@ -226,6 +230,7 @@ impl JournalEvent {
             final_operation_state: None,
             persistence_request_acknowledgement: Value::Null,
             persistence_confirmation: None,
+            requested_by: None,
         })
     }
 }

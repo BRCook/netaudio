@@ -857,11 +857,14 @@ impl DeviceRegistry {
             .map_err(|_| ControlError::Unavailable("device operation queue is full".to_owned()))?;
         let registry = Arc::clone(self);
         let (sender, receiver) = oneshot::channel();
+        let requester = crate::requester::handle();
         self.tasks.spawn(async move {
             let _permit = permit;
-            let result = registry
-                .execute_operation(device, operation, precondition)
-                .await;
+            let result = crate::requester::within(
+                requester,
+                registry.execute_operation(device, operation, precondition),
+            )
+            .await;
 
             if let Err(error) = &result {
                 tracing::warn!(%error, "device operation failed");

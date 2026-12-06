@@ -3,7 +3,10 @@ from __future__ import annotations
 import asyncio
 import json
 import logging
+import os
+import socket
 from collections.abc import AsyncIterator
+from pathlib import Path
 from urllib.parse import quote, urlencode
 
 from netaudio.common.app_config import DEFAULT_DAEMON_PORT
@@ -13,6 +16,9 @@ from netaudio.dante.device_serializer import DanteDeviceSerializer
 logger = logging.getLogger("netaudio")
 
 DAEMON_HOST = "127.0.0.1"
+SYSTEM_SOCKET = Path("/run/brcook-netaudio/api.sock")
+SOCKET_DIRECTORY = "brcook-netaudio"
+SOCKET_FILE = "api.sock"
 # The daemon refuses API requests that don't name the API version.
 API_VERSION_HEADER = "NetAudio-API-Version: 2"
 EVENT_STREAM_CLOSE_TIMEOUT = 1.0
@@ -26,6 +32,52 @@ def daemon_port() -> int:
     return app_settings.daemon_port or DEFAULT_DAEMON_PORT
 
 
+def _is_socket(path: Path) -> bool:
+    try:
+        return path.is_socket()
+    except OSError:
+        return False
+
+
+def daemon_socket() -> tuple[Path | None, bool]:
+    """The daemon's Unix socket, and whether it was set with --socket or NETAUDIO_SOCKET.
+
+    Without a setting, this is the system service's socket, then the socket of a
+    daemon you started yourself, whichever exists first.
+    """
+    from netaudio.common.app_config import settings as app_settings
+
+    if app_settings.daemon_socket:
+        return Path(app_settings.daemon_socket).expanduser(), True
+    candidates = [SYSTEM_SOCKET]
+    runtime_directory = os.environ.get("XDG_RUNTIME_DIR")
+    if runtime_directory:
+        candidates.append(Path(runtime_directory) / SOCKET_DIRECTORY / SOCKET_FILE)
+    for candidate in candidates:
+        if _is_socket(candidate):
+            return candidate, False
+    return None, False
+
+
+async def _open_daemon_connection(timeout: float, **options):
+    """Connects to the daemon's socket, or to its TCP port when there is no socket.
+
+    A socket set with --socket or NETAUDIO_SOCKET is the only one tried.
+    """
+    path, explicit = daemon_socket()
+    if path is not None and hasattr(asyncio, "open_unix_connection"):
+        try:
+            return await asyncio.wait_for(asyncio.open_unix_connection(str(path), **options), timeout=timeout)
+        except (OSError, asyncio.TimeoutError) as exception:
+            if explicit:
+                raise
+            logger.debug(f"Daemon socket {path} unavailable: {exception}")
+    return await asyncio.wait_for(
+        asyncio.open_connection(DAEMON_HOST, daemon_port(), **options),
+        timeout=timeout,
+    )
+
+
 async def get_diagnostics_from_daemon(device: str, *, reset: bool = False):
     if reset:
         return await _daemon_request("POST", "/diagnostics/reset", {"device": device})
@@ -34,10 +86,7 @@ async def get_diagnostics_from_daemon(device: str, *, reset: bool = False):
 
 async def _daemon_request(method: str, path: str, body=None, timeout: float = 5.0):
     try:
-        reader, writer = await asyncio.wait_for(
-            asyncio.open_connection(DAEMON_HOST, daemon_port()),
-            timeout=1.0,
-        )
+        reader, writer = await _open_daemon_connection(1.0)
     except (ConnectionRefusedError, OSError, asyncio.TimeoutError):
         return None, None
 
@@ -93,8 +142,14 @@ async def _daemon_request(method: str, path: str, body=None, timeout: float = 5.
 
 
 def daemon_is_accessible() -> bool:
-    import socket
-
+    path, explicit = daemon_socket()
+    if path is not None and hasattr(socket, "AF_UNIX"):
+        with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as probe:
+            probe.settimeout(0.5)
+            if probe.connect_ex(str(path)) == 0:
+                return True
+        if explicit:
+            return False
     with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as probe:
         probe.settimeout(0.5)
         return probe.connect_ex((DAEMON_HOST, daemon_port())) == 0
@@ -348,14 +403,7 @@ async def stream_daemon_events(
     aborted = False
     try:
         try:
-            reader, writer = await asyncio.wait_for(
-                asyncio.open_connection(
-                    DAEMON_HOST,
-                    daemon_port(),
-                    limit=EVENT_STREAM_LINE_LIMIT,
-                ),
-                timeout=connect_timeout,
-            )
+            reader, writer = await _open_daemon_connection(connect_timeout, limit=EVENT_STREAM_LINE_LIMIT)
         except (ConnectionRefusedError, OSError, asyncio.TimeoutError) as exception:
             logger.debug(f"Daemon event connection failed: {exception}")
             return

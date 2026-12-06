@@ -12265,7 +12265,7 @@
     "getting-started": {
       "title": "Getting started",
       "paragraphs": [
-        "Use the daemon origin that you already trust, then GET /server-info and GET /devices. Device selectors should use exact server names, context-qualified inventory IDs or MAC addresses; percent-encode the entire selector as one path segment. A subscription's tx_device can also be a MAC address, which netaudio replaces with the transmitter's current name.",
+        "Use the daemon origin that you already trust, then GET /server-info and GET /devices. On Linux, the daemon also serves the API, the web UI and the event stream on a Unix socket: /run/brcook-netaudio/api.sock for the system service, or brcook-netaudio/api.sock under XDG_RUNTIME_DIR for a daemon you start yourself. The socket has mode 0660, and anyone who can open it has the same access as a loopback client. Device selectors should use exact server names, context-qualified inventory IDs or MAC addresses; percent-encode the entire selector as one path segment. A subscription's tx_device can also be a MAC address, which netaudio replaces with the transmitter's current name.",
         "Open GET /events for a coherent initial snapshot and subsequent changes. A cached device record is presentation evidence; commands perform their own capability and freshness checks.",
         "Download /openapi.json for client generation and contract inspection. Request payloads use JSON. Optional unknown fields are not evidence that a device supports a capability.",
         "The existing CLI and browser retain their established request shapes, including the documented query filters. New interfaces use canonical path resources and typed request bodies. Selectors must remain a single percent-encoded path segment; the API version is selected by the NetAudio-API-Version header, or by the api_version query parameter where a client can't send headers, such as a browser's EventSource."
@@ -12275,7 +12275,7 @@
       "title": "Authentication and trust",
       "paragraphs": [
         "The device, diagnostics, journal and settings routes have no bearer authentication. /device-lock-key returns a configured secret. Network access to these routes grants their capabilities.",
-        "TLS trust is independent of authentication. Configure a trusted certificate or explicit client trust. /shutdown additionally requires the actual socket peer to be loopback; forwarded headers do not satisfy that check."
+        "TLS trust is independent of authentication. Configure a trusted certificate or explicit client trust. /shutdown additionally requires the actual socket peer to be loopback; forwarded headers do not satisfy that check. On the Unix socket, /shutdown also requires the daemon's own user or root."
       ]
     },
     "events": {
@@ -12308,7 +12308,7 @@
     "history": {
       "title": "Durable history and identifiers",
       "paragraphs": [
-        "/event-journal returns newest-first records with monotonic sequence identities. Use next_before_sequence as the next request cursor. A configured retention_limit is the default view window, not permission to discard stored events. Clearing the journal preserves monotonic sequence allocation.",
+        "/event-journal returns newest-first records with monotonic sequence identities. An operation record's requested_by names who requested it: the Unix user of a socket client, or tcp for a request on the TCP port. Use next_before_sequence as the next request cursor. A configured retention_limit is the default view window, not permission to discard stored events. Clearing the journal preserves monotonic sequence allocation.",
         "/issues retains separate open and resolved episodes. Observation state observed/unobservable describes available evidence; it is not the same as issue lifecycle. Continue with the opaque next_cursor when returned.",
         "SAP/SDP session_id and session_version are decimal strings in browser-facing representations. Preserve all digits; do not round them through a JavaScript Number. Timestamps retain their declared representation: ISO8601 strings for journal records, and Unix seconds for specific received telemetry fields."
       ]

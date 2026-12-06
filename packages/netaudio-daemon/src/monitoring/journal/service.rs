@@ -30,7 +30,11 @@ enum Request {
     Wireless(oneshot::Sender<Result<Value>>),
     RememberWireless(Value, oneshot::Sender<Result<()>>),
     Forget(Forget),
-    Operation(Box<OperationRequest>, oneshot::Sender<Result<Value>>),
+    Operation(
+        Box<OperationRequest>,
+        Option<String>,
+        oneshot::Sender<Result<Value>>,
+    ),
     Clear(oneshot::Sender<Result<Value>>),
     Source(Event, String),
     Gap(String, String),
@@ -142,7 +146,11 @@ impl Journal {
         request.event(&now())?;
         let (reply, result) = oneshot::channel();
         self.requests
-            .send(Request::Operation(Box::new(request), reply))
+            .send(Request::Operation(
+                Box::new(request),
+                crate::requester::current(),
+                reply,
+            ))
             .await
             .context("event journal stopped")?;
         result
@@ -278,8 +286,8 @@ impl Worker {
                         bail!("journal overview read failed: {error}");
                     }
                 }
-                Request::Operation(request, reply) => {
-                    let result = self.operation(*request);
+                Request::Operation(request, requester, reply) => {
+                    let result = self.operation(*request, requester);
                     let failed = result.as_ref().err().map(ToString::to_string);
                     let _ = reply.send(result);
 
@@ -394,9 +402,10 @@ impl Worker {
         Ok(())
     }
 
-    fn operation(&mut self, request: OperationRequest) -> Result<Value> {
+    fn operation(&mut self, request: OperationRequest, requester: Option<String>) -> Result<Value> {
         let timestamp = now();
-        let operation = request.event(&timestamp)?;
+        let mut operation = request.event(&timestamp)?;
+        operation.requested_by = requester;
         let mut events = vec![operation];
         let mut changes = Vec::new();
 

@@ -16,6 +16,7 @@ use netaudio_core::protocol::{
 };
 use serde_json::{Value, json};
 use std::net::{IpAddr, Ipv4Addr, SocketAddr};
+use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::Duration;
 use tokio::sync::mpsc;
@@ -30,6 +31,7 @@ const SHUTDOWN_DEADLINE: Duration = Duration::from_secs(30);
 pub struct RuntimeOptions {
     pub port: Option<u16>,
     pub listen: Option<IpAddr>,
+    pub socket: Option<PathBuf>,
     pub interface: Option<String>,
     pub capture: bool,
     pub dissect: bool,
@@ -74,7 +76,18 @@ pub async fn run(
             })
             .transpose()?,
     };
-    let settings = configuration.tls()?;
+    let tcp = configuration.tcp_enabled()?;
+    let socket = configuration.socket_path(options.socket.as_deref())?;
+    ensure!(
+        tcp || socket.is_some(),
+        "the daemon needs a socket or the TCP port: set socket, or tcp = true, under [daemon]"
+    );
+    #[cfg(not(unix))]
+    ensure!(
+        socket.is_none(),
+        "Unix sockets are unavailable on this platform: remove the socket setting"
+    );
+    let settings = if tcp { configuration.tls()? } else { None };
     let identity = if let Some(settings) = &settings {
         ensure!(
             settings.port != port,
@@ -227,12 +240,16 @@ pub async fn run(
         "public_api": crate::http::versioning::descriptor(),
         "started_at": chrono::Utc::now().to_rfc3339_opts(chrono::SecondsFormat::Secs, true),
     }));
-    let relay = crate::relay::Advertisement::new(
-        &information,
-        settings.as_ref().map_or(port, |settings| settings.port),
-        identity.is_some(),
-        identity.as_ref().map(TlsIdentity::subscribe_fingerprint),
-    )?;
+    let relay = tcp
+        .then(|| {
+            crate::relay::Advertisement::new(
+                &information,
+                settings.as_ref().map_or(port, |settings| settings.port),
+                identity.is_some(),
+                identity.as_ref().map(TlsIdentity::subscribe_fingerprint),
+            )
+        })
+        .transpose()?;
     let assets = crate::http::web::WebAssets::open(configuration.directory()?.join("web-assets"))?;
     let lifetime = cancellation.child_token();
     let _cancel_on_drop = lifetime.clone().drop_guard();
@@ -306,15 +323,28 @@ pub async fn run(
             crate::http::caller::identify,
         ))
         .layer(middleware::from_fn(crate::http::origin::protect));
-    let plain = Listener::bind(
-        listen.map_or_else(
-            || http_address(port, identity.is_some()),
-            |address| SocketAddr::new(address, port),
-        ),
-        None,
-        ListenerOptions::default(),
-    )
-    .await?;
+    let plain = if tcp {
+        Some(
+            Listener::bind(
+                listen.map_or_else(
+                    || http_address(port, identity.is_some()),
+                    |address| SocketAddr::new(address, port),
+                ),
+                None,
+                ListenerOptions::default(),
+            )
+            .await?,
+        )
+    } else {
+        None
+    };
+    #[cfg(unix)]
+    let local = socket
+        .as_deref()
+        .map(|path| Listener::bind_unix(path, ListenerOptions::default()))
+        .transpose()?;
+    #[cfg(not(unix))]
+    let local: Option<Listener> = None;
     let encrypted = match (&settings, &identity) {
         (Some(settings), Some(identity)) => Some(
             Listener::bind(
@@ -387,7 +417,7 @@ pub async fn run(
         discovered,
         lifetime.clone(),
         snapshots.clone(),
-        Some(relay),
+        relay,
     ));
     tasks.spawn(Arc::clone(&devices).run(discovery_events));
     tasks.spawn(Arc::clone(&devices).monitor(
@@ -403,11 +433,18 @@ pub async fn run(
         snapshots.clone(),
         local_address,
     ));
-    tracing::info!(address = %plain.local_address()?, "native HTTP listener ready");
-    tasks.spawn(plain.serve(router.clone(), lifetime.clone()));
+    if let Some(local) = local {
+        tracing::info!(path = %local.describe()?, "native HTTP socket ready");
+        tasks.spawn(local.serve(router.clone(), lifetime.clone()));
+    }
+
+    if let Some(plain) = plain {
+        tracing::info!(address = %plain.describe()?, "native HTTP listener ready");
+        tasks.spawn(plain.serve(router.clone(), lifetime.clone()));
+    }
 
     if let Some(encrypted) = encrypted {
-        tracing::info!(address = %encrypted.local_address()?, "native HTTPS listener ready");
+        tracing::info!(address = %encrypted.describe()?, "native HTTPS listener ready");
         tasks.spawn(encrypted.serve(router, lifetime.clone()));
     }
 
@@ -520,7 +557,16 @@ async fn shutdown(
     State(state): State<Arc<ServerState>>,
     Extension(connection): Extension<ConnectionContext>,
 ) -> Result<Json<Value>, ApiError> {
-    if !connection.peer.ip().is_loopback() {
+    // A socket client may stop the daemon only as the daemon's own user or
+    // root. Other members of the socket's group share the daemon.
+    #[cfg(unix)]
+    let permitted = connection
+        .unix
+        .as_ref()
+        .is_none_or(|peer| peer.uid == 0 || peer.uid == nix::unistd::Uid::effective().as_raw());
+    #[cfg(not(unix))]
+    let permitted = true;
+    if !permitted || !connection.peer.ip().is_loopback() {
         return Err(ApiError {
             status: axum::http::StatusCode::FORBIDDEN,
             message: "forbidden".to_owned(),

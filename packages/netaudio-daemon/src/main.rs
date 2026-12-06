@@ -20,6 +20,10 @@ struct Arguments {
     /// loopback-only. Defaults to every interface without TLS, or loopback with TLS.
     #[arg(long, env = "NETAUDIO_LISTEN")]
     listen: Option<IpAddr>,
+    /// Path for the API's Unix socket. Defaults to api.sock in the service's
+    /// runtime directory, or in brcook-netaudio under XDG_RUNTIME_DIR.
+    #[arg(long, env = "NETAUDIO_SOCKET")]
+    socket: Option<PathBuf>,
     #[arg(long)]
     interface: Option<String>,
     #[arg(long)]
@@ -53,6 +57,7 @@ async fn run(arguments: Arguments) -> Result<()> {
         RuntimeOptions {
             port: arguments.port,
             listen: arguments.listen,
+            socket: arguments.socket,
             interface: arguments.interface,
             capture: arguments.capture,
             dissect: arguments.dissect,

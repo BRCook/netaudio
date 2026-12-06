@@ -124,6 +124,7 @@ pub struct Worker {
 pub(super) enum Request {
     Control {
         request: super::control::DeviceRequest,
+        requester: Option<Arc<str>>,
         response: oneshot::Sender<
             Result<
                 crate::devices::operations::ControlCompletion,
@@ -133,6 +134,7 @@ pub(super) enum Request {
     },
     Execute {
         caller: Caller,
+        requester: Option<Arc<str>>,
         operation: Operation,
         expected: Option<super::planning::Conditions>,
         response: oneshot::Sender<Result<Output, Error>>,
@@ -243,6 +245,7 @@ impl Registry {
         self.requests
             .try_send(Request::Execute {
                 caller,
+                requester: crate::requester::handle(),
                 operation,
                 expected,
                 response,
@@ -851,11 +854,11 @@ impl Worker {
                     let registry = Arc::clone(&self.registry);
                     tasks.spawn(async move {
                         match request {
-                            Request::Control { request, response } => {
-                                let _ = response.send(registry.control_owned(request).await);
+                            Request::Control { request, requester, response } => {
+                                let _ = response.send(crate::requester::within(requester, registry.control_owned(request)).await);
                             }
-                            Request::Execute { caller, operation, expected, response } => {
-                                let _ = response.send(registry.perform(operation, expected, caller).await);
+                            Request::Execute { caller, requester, operation, expected, response } => {
+                                let _ = response.send(crate::requester::within(requester, registry.perform(operation, expected, caller)).await);
                             }
                             Request::Prepare { operation, response } => {
                                 let _ = response.send(registry.prepare_owned(operation).await);

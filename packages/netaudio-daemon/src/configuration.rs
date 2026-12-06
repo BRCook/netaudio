@@ -10,6 +10,8 @@ use toml::{Table, Value};
 
 pub const DEFAULT_HTTP_PORT: u16 = 4_780;
 pub const DEFAULT_TLS_PORT: u16 = 4_781;
+pub const SOCKET_DIRECTORY: &str = "brcook-netaudio";
+pub const SOCKET_FILE: &str = "api.sock";
 const CONFIGURATION_ENVIRONMENT: &str = "NETAUDIO_CONFIG";
 const CONFIGURATION_FILE: &str = "config.toml";
 const PREFERENCES_FILE: &str = "preferences.json";
@@ -140,6 +142,46 @@ impl Configuration {
             .join(".local/share/netaudio/shure_devices.json"))
     }
 
+    /// Where the API's Unix socket goes, or `None` for no socket. In order:
+    /// `requested` (the `--socket` option or `NETAUDIO_SOCKET`), then
+    /// `socket` under `[daemon]`, where `false` turns the socket off. The
+    /// default is `api.sock` in the service's runtime directory
+    /// (`RUNTIME_DIRECTORY`), or in `brcook-netaudio` under
+    /// `XDG_RUNTIME_DIR` for a daemon you start yourself.
+    pub fn socket_path(&self, requested: Option<&Path>) -> Result<Option<PathBuf>> {
+        if let Some(path) = requested.filter(|path| !path.as_os_str().is_empty()) {
+            return expand_path(path).map(Some);
+        }
+        match self.daemon.get("socket") {
+            Some(Value::Boolean(false)) => return Ok(None),
+            Some(Value::String(path)) if !path.trim().is_empty() => {
+                return configured_path(&Value::String(path.clone()), "socket", self.directory()?)
+                    .map(Some);
+            }
+            Some(_) => bail!("[daemon] socket must be a path, or false for no socket"),
+            None => {}
+        }
+        Ok(default_socket_path())
+    }
+
+    /// Whether the daemon listens on TCP: plain HTTP on `port`, and HTTPS
+    /// when TLS is on. `NETAUDIO_TCP` overrides `tcp` under `[daemon]`. On
+    /// by default.
+    pub fn tcp_enabled(&self) -> Result<bool> {
+        if let Some(value) = env::var_os("NETAUDIO_TCP").filter(|value| !value.is_empty()) {
+            return match value.to_string_lossy().to_ascii_lowercase().as_str() {
+                "1" | "true" | "yes" => Ok(true),
+                "0" | "false" | "no" => Ok(false),
+                _ => bail!("NETAUDIO_TCP must be true or false"),
+            };
+        }
+        match self.daemon.get("tcp") {
+            None => Ok(true),
+            Some(Value::Boolean(value)) => Ok(*value),
+            Some(_) => bail!("[daemon] tcp must be true or false"),
+        }
+    }
+
     pub fn tls(&self) -> Result<Option<TlsSettings>> {
         let mut settings = self.daemon.clone();
 
@@ -231,6 +273,21 @@ impl Configuration {
             generated,
         }))
     }
+}
+
+/// The socket path a daemon uses when no path is configured.
+pub fn default_socket_path() -> Option<PathBuf> {
+    if let Some(directory) = env::var_os("RUNTIME_DIRECTORY").filter(|value| !value.is_empty()) {
+        let directory = directory.to_string_lossy().split(':').next()?.to_owned();
+        return Some(PathBuf::from(directory).join(SOCKET_FILE));
+    }
+    env::var_os("XDG_RUNTIME_DIR")
+        .filter(|value| !value.is_empty())
+        .map(|directory| {
+            PathBuf::from(directory)
+                .join(SOCKET_DIRECTORY)
+                .join(SOCKET_FILE)
+        })
 }
 
 pub fn http_address(port: u16, encrypted: bool) -> SocketAddr {
