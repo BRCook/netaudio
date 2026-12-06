@@ -233,6 +233,19 @@ impl ReadModel {
         self.device_in_context(name, None)
     }
 
+    /// The current name of the device that a MAC address names. Subscriptions
+    /// name their transmitter by device name, so a request that names it by
+    /// MAC address is translated. Any other selector is returned unchanged.
+    pub fn transmitter_name(&self, selector: &str) -> Result<String> {
+        if netaudio_core::device_identity::canonical_device_mac(selector).is_none() {
+            return Ok(selector.to_owned());
+        }
+        Ok(self
+            .device(selector)?
+            .and_then(|record| record["name"].as_str().map(str::to_owned))
+            .unwrap_or_else(|| selector.to_owned()))
+    }
+
     pub fn devices_in_context(&self, context: Option<&str>) -> Result<Bytes> {
         let Some(context) = context else {
             return self.devices();
@@ -727,6 +740,7 @@ pub(crate) fn resolve_record<'a>(
         return Ok(Some(record));
     }
 
+    let mac = netaudio_core::device_identity::canonical_device_mac(selector);
     let matches = records.iter().filter(|(key, record)| {
         context.is_none_or(|context| in_context(record, context))
             && (caseless::default_caseless_match_str(key, selector)
@@ -739,7 +753,14 @@ pub(crate) fn resolve_record<'a>(
                 ]
                 .iter()
                 .filter_map(|field| record[*field].as_str())
-                .any(|value| caseless::default_caseless_match_str(value, selector)))
+                .any(|value| caseless::default_caseless_match_str(value, selector))
+                || mac.as_deref().is_some_and(|mac| {
+                    record["mac_address"]
+                        .as_str()
+                        .and_then(netaudio_core::device_identity::canonical_device_mac)
+                        .as_deref()
+                        == Some(mac)
+                }))
     });
     let matches = matches.map(|(_, record)| record).collect::<Vec<_>>();
     if matches.len() < 2 {

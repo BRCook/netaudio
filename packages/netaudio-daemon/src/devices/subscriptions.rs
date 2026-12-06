@@ -1,5 +1,6 @@
 use super::operations::{ControlCompletion, ControlError, ControlOperation, SubscriptionChange};
 use super::registry::DeviceRegistry;
+use crate::state::ReadModel;
 use serde_json::{Value, json};
 use std::sync::Arc;
 
@@ -90,9 +91,18 @@ impl SubscriptionRequest {
     }
 
     pub async fn apply(
-        self,
+        mut self,
         registry: &Arc<DeviceRegistry>,
+        model: &ReadModel,
     ) -> Result<(ControlCompletion, Option<usize>), ControlError> {
+        for change in &mut self.changes {
+            if let SubscriptionChange::Set {
+                transmitter_device, ..
+            } = change
+            {
+                *transmitter_device = model.transmitter_name(transmitter_device)?;
+            }
+        }
         let completion = registry
             .apply(
                 &self.receiver,

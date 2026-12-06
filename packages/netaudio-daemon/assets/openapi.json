@@ -8651,7 +8651,7 @@
       },
       "DeviceSelector": {
         "type": "string",
-        "description": "Exact server name or context-qualified inventory ID is preferred. A unique name, inventory ID, managed-device ID or IPv4 address can also resolve. Ambiguous selections return 409.",
+        "description": "Exact server name or context-qualified inventory ID is preferred. A unique name, inventory ID, managed-device ID, IPv4 address or MAC address can also resolve. A MAC address keeps working when the device is renamed. Ambiguous selections return 409.",
         "examples": [
           "Receiver.local."
         ]
@@ -12265,7 +12265,7 @@
     "getting-started": {
       "title": "Getting started",
       "paragraphs": [
-        "Use the daemon origin that you already trust, then GET /server-info and GET /devices. Device selectors should use exact server names or context-qualified inventory IDs; percent-encode the entire selector as one path segment.",
+        "Use the daemon origin that you already trust, then GET /server-info and GET /devices. Device selectors should use exact server names, context-qualified inventory IDs or MAC addresses; percent-encode the entire selector as one path segment. A subscription's tx_device can also be a MAC address, which netaudio replaces with the transmitter's current name.",
         "Open GET /events for a coherent initial snapshot and subsequent changes. A cached device record is presentation evidence; commands perform their own capability and freshness checks.",
         "Download /openapi.json for client generation and contract inspection. Request payloads use JSON. Optional unknown fields are not evidence that a device supports a capability.",
         "The existing CLI and browser retain their established request shapes, including the documented query filters. New interfaces use canonical path resources and typed request bodies. Selectors must remain a single percent-encoded path segment; the API version is selected by the NetAudio-API-Version header, or by the api_version query parameter where a client can't send headers, such as a browser's EventSource."

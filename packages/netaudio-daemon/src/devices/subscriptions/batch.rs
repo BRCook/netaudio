@@ -107,10 +107,15 @@ impl BatchRequest {
     }
 
     pub async fn apply(
-        self,
+        mut self,
         registry: &Arc<DeviceRegistry>,
         model: &ReadModel,
     ) -> Result<Value, ControlError> {
+        for route in &mut self.routes {
+            if let Some(source) = &mut route.source {
+                *source = model.transmitter_name(source)?;
+            }
+        }
         let mut receivers = BTreeSet::new();
         let mut results: Vec<_> = self.routes.iter().map(Route::result).collect();
         let mut groups = BTreeMap::<String, Vec<usize>>::new();

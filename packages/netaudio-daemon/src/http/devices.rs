@@ -295,7 +295,7 @@ async fn subscribe(
     RequestBody(body): RequestBody,
 ) -> Result<Response, ApiError> {
     let parameters = Value::Object(parameters(&body, false)?);
-    Ok(apply_subscription(SubscriptionRequest::set(&parameters), &service.registry).await)
+    Ok(apply_subscription(SubscriptionRequest::set(&parameters), &service).await)
 }
 
 async fn apply_routes(
@@ -326,15 +326,15 @@ async fn unsubscribe(
     RequestBody(body): RequestBody,
 ) -> Result<Response, ApiError> {
     let parameters = Value::Object(parameters(&body, false)?);
-    Ok(apply_subscription(SubscriptionRequest::clear(&parameters), &service.registry).await)
+    Ok(apply_subscription(SubscriptionRequest::clear(&parameters), &service).await)
 }
 
 async fn apply_subscription(
     request: Result<SubscriptionRequest, ControlError>,
-    registry: &Arc<DeviceRegistry>,
+    service: &DeviceService,
 ) -> Response {
     let result = match request {
-        Ok(request) => request.apply(registry).await,
+        Ok(request) => request.apply(&service.registry, &service.model).await,
         Err(error) => Err(error),
     };
 
