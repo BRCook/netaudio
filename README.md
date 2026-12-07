@@ -38,6 +38,7 @@ This particular fork is designed to be packaged with other software, and thus is
 | Keep the event journal within 100,000 events or 1 GB (`event_journal_retention`, `event_journal_maximum_megabytes`) | Daemon |
 | Turn writing signal level history to disk on or off, off by default (Settings → Signal history; `level_history` sets the default) | Web UI and daemon |
 | Remove the iOS and iPadOS app packaging | Repository |
+| Build faster for testing with `NETAUDIO_BUILD_PROFILE=quick` | Packaging |
 
 The flow changes apply only to devices advertising protocol 0x280C, and the PTPv2 setting is only offered where the device's clock status reports support for it. Other devices behave as they do upstream.
 
@@ -47,6 +48,14 @@ This fork is installed as part of Virgil and Headhunter and is not published to 
 
 > [!WARNING]
 > `uv tool install netaudio`, `pip install netaudio`, the AUR package and the `s00pcan/netaudio` container all install the **original** netaudio, not this one!
+
+To build from a clone, you need Rust 1.89 or later and uv:
+
+```bash
+uv tool install ".[redis]"
+```
+
+Release builds take several minutes, which keeps the daemon small. For testing, `NETAUDIO_BUILD_PROFILE=quick` builds faster, and the daemon is larger.
 
 ## Quick start
 

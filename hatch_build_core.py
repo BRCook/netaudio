@@ -84,7 +84,8 @@ class CoreLibraryBuildHook(BuildHookInterface):
             command = [
                 cargo,
                 "build",
-                "--release",
+                "--profile",
+                self._profile(),
                 "--locked",
                 "--manifest-path",
                 str(Path(self.root) / "Cargo.toml"),
@@ -126,11 +127,15 @@ class CoreLibraryBuildHook(BuildHookInterface):
     def _cargo_target():
         return os.environ.get("CARGO_BUILD_TARGET") or None
 
+    @staticmethod
+    def _profile():
+        return os.environ.get("NETAUDIO_BUILD_PROFILE") or "release"
+
     def _release_dir(self, crate_dir):
         target = self._cargo_target()
         if target:
-            return self._target_dir() / target / "release"
-        return self._target_dir() / "release"
+            return self._target_dir() / target / self._profile()
+        return self._target_dir() / self._profile()
 
     def _target_dir(self):
         configured = os.environ.get("CARGO_TARGET_DIR")
