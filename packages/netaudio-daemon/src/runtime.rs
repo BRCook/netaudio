@@ -240,16 +240,6 @@ pub async fn run(
         "public_api": crate::http::versioning::descriptor(),
         "started_at": chrono::Utc::now().to_rfc3339_opts(chrono::SecondsFormat::Secs, true),
     }));
-    let relay = tcp
-        .then(|| {
-            crate::relay::Advertisement::new(
-                &information,
-                settings.as_ref().map_or(port, |settings| settings.port),
-                identity.is_some(),
-                identity.as_ref().map(TlsIdentity::subscribe_fingerprint),
-            )
-        })
-        .transpose()?;
     let assets = crate::http::web::WebAssets::open(configuration.directory()?.join("web-assets"))?;
     let lifetime = cancellation.child_token();
     let _cancel_on_drop = lifetime.clone().drop_guard();
@@ -417,7 +407,6 @@ pub async fn run(
         discovered,
         lifetime.clone(),
         snapshots.clone(),
-        relay,
     ));
     tasks.spawn(Arc::clone(&devices).run(discovery_events));
     tasks.spawn(Arc::clone(&devices).monitor(

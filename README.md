@@ -32,6 +32,7 @@ This particular fork is designed to be packaged with other software, and thus is
 | Name devices by MAC address in any request, including a subscription's transmitter, so requests keep working after a rename | API |
 | Serve the API, web UI and event stream on a Unix socket, and record the client's Unix user with each operation in the event journal. The CLI uses the socket when it finds one. | Daemon and CLI |
 | Turn the TCP port off (`tcp = false`), for a daemon that only listens on its socket | Daemon |
+| Stop advertising the daemon over mDNS, so netaudio sends only Dante traffic on the Dante interface | Daemon |
 | Leave the web UI files out of the wheel; the daemon contains them | Packaging |
 | Drop `cryptography`: the daemon creates its own TLS certificate, and `netaudio daemon tls` no longer lists a named certificate's names and expiry date | CLI |
 | Keep the event journal within 100,000 events or 1 GB (`event_journal_retention`, `event_journal_maximum_megabytes`) | Daemon |
@@ -166,7 +167,7 @@ socket = "/path/to/api.sock"  # or false for no socket
 tcp = false                   # listen on the socket only
 ```
 
-`--socket` and `NETAUDIO_SOCKET` set the path for both the CLI and the daemon. `NETAUDIO_TCP=false` turns the TCP port off. With `tcp = false`, the daemon doesn't serve HTTP or HTTPS on the network or advertise itself over mDNS.
+`--socket` and `NETAUDIO_SOCKET` set the path for both the CLI and the daemon. `NETAUDIO_TCP=false` turns the TCP port off. With `tcp = false`, the daemon doesn't serve HTTP or HTTPS on the network.
 
 For a Dante Domain Manager network, `netaudio ddm login --default` guides you through connecting to a server and choosing a domain.
 

@@ -9,7 +9,6 @@ pub mod network;
 pub mod preferences;
 pub mod presets;
 pub mod publication;
-pub mod relay;
 mod representation;
 pub mod requester;
 mod resources;

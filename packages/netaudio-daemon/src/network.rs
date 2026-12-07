@@ -57,16 +57,6 @@ impl NetworkSnapshot {
             .collect()
     }
 
-    pub fn ipv4_addresses(&self, selected: Option<Ipv4Addr>) -> BTreeSet<Ipv4Addr> {
-        self.networks(selected)
-            .into_iter()
-            .filter_map(|network| match network.addr() {
-                IpAddr::V4(address) => Some(address),
-                IpAddr::V6(_) => None,
-            })
-            .collect()
-    }
-
     pub fn ipv4_interface_indices(&self, selected: Option<Ipv4Addr>) -> Result<BTreeSet<u32>> {
         self.interfaces
             .iter()

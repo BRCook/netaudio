@@ -1,5 +1,4 @@
 use crate::network::NetworkSnapshot;
-use crate::relay::Advertisement;
 use anyhow::{Context, Result, bail};
 use futures_util::stream::{BoxStream, SelectAll};
 use futures_util::{StreamExt, stream};
@@ -184,12 +183,10 @@ pub async fn run(
     sender: mpsc::Sender<DiscoveryEvent>,
     cancellation: CancellationToken,
     mut network: watch::Receiver<NetworkSnapshot>,
-    mut relay: Option<Advertisement>,
 ) -> Result<()> {
     let mut networks = network.borrow_and_update().networks(address);
     let mut browser = Browser::start(address)?;
     let mut monitor = browser.daemon.monitor()?;
-    publish_relay(&browser, &mut relay, &network, address)?;
     let result = loop {
         tokio::select! {
             biased;
@@ -205,12 +202,7 @@ pub async fn run(
                         .context("device registry stopped")?;
                     browser = Browser::start(address)?;
                     monitor = browser.daemon.monitor()?;
-                    publish_relay(&browser, &mut relay, &network, address)?;
                 }
-            }
-            changed = relay_changed(&mut relay) => {
-                changed?;
-                publish_relay(&browser, &mut relay, &network, address)?;
             }
             event = monitor.recv_async() => {
                 match event.context("multicast discovery monitor stopped")? {
@@ -255,32 +247,4 @@ pub async fn run(
     };
     browser.stop().await?;
     result
-}
-
-fn publish_relay(
-    browser: &Browser,
-    advertisement: &mut Option<Advertisement>,
-    network: &watch::Receiver<NetworkSnapshot>,
-    selected: Option<Ipv4Addr>,
-) -> Result<()> {
-    if let Some(advertisement) = advertisement {
-        let addresses: Vec<_> = network
-            .borrow()
-            .ipv4_addresses(selected)
-            .into_iter()
-            .collect();
-
-        if let Some(service) = advertisement.service(&addresses)? {
-            browser.daemon.register(service)?;
-        }
-    }
-
-    Ok(())
-}
-
-async fn relay_changed(advertisement: &mut Option<Advertisement>) -> Result<()> {
-    match advertisement {
-        Some(advertisement) => advertisement.changed().await,
-        None => std::future::pending().await,
-    }
 }

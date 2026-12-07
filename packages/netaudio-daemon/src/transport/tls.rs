@@ -11,7 +11,6 @@ use std::io::BufReader;
 use std::net::IpAddr;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, RwLock};
-use tokio::sync::watch;
 use tokio_rustls::TlsAcceptor;
 use x509_parser::extensions::GeneralName;
 use x509_parser::prelude::parse_x509_certificate;
@@ -64,7 +63,6 @@ struct Resolver {
     primary: CertificatePaths,
     named: Option<CertificatePaths>,
     certificates: RwLock<Certificates>,
-    fingerprints: watch::Sender<String>,
 }
 
 impl ResolvesServerCert for Resolver {
@@ -108,14 +106,6 @@ impl Resolver {
 
         match primary {
             Ok(primary) => {
-                self.fingerprints.send_if_modified(|fingerprint| {
-                    if *fingerprint == primary.fingerprint {
-                        return false;
-                    }
-
-                    fingerprint.clone_from(&primary.fingerprint);
-                    true
-                });
                 certificates.primary = primary;
                 certificates.primary_error = None;
             }
@@ -169,7 +159,6 @@ impl TlsIdentity {
             }
         }
 
-        let (fingerprints, _) = watch::channel(primary_certificate.fingerprint.clone());
         let resolver = Arc::new(Resolver {
             primary,
             named,
@@ -179,7 +168,6 @@ impl TlsIdentity {
                 primary_error: None,
                 named_error,
             }),
-            fingerprints,
         });
         let mut configuration =
             ServerConfig::builder_with_provider(Arc::new(crypto::ring::default_provider()))
@@ -239,10 +227,6 @@ impl TlsIdentity {
             .read()
             .map_err(|_| anyhow::anyhow!("TLS certificate lock poisoned"))?;
         Ok(certificates.primary.fingerprint.clone())
-    }
-
-    pub fn subscribe_fingerprint(&self) -> watch::Receiver<String> {
-        self.resolver.fingerprints.subscribe()
     }
 
     pub fn status(&self) -> Result<Value> {
