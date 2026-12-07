@@ -55,7 +55,7 @@ To build from a clone, you need Rust 1.89 or later and uv:
 uv tool install ".[redis]"
 ```
 
-Release builds take several minutes, which keeps the daemon small. For testing, `NETAUDIO_BUILD_PROFILE=quick` builds faster, and the daemon is larger.
+Release builds take several minutes, which keeps the daemon small. For testing, `NETAUDIO_BUILD_PROFILE=quick` builds faster, and the daemon is larger and slower.
 
 ## Quick start
 
