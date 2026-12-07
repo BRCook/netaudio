@@ -32,7 +32,10 @@ function BulkPatch({ devices: available }) {
   const [to, setTo] = useState(receivers.find((device) => device.name !== from)?.name || "");
   const transmitter = transmitters.find((device) => device.name === from);
   const receiver = receivers.find((device) => device.name === to);
+  const [count, setCount] = useState("16");
   const pairs = transmitter && receiver && from !== to ? patchPairs(transmitter, receiver) : [];
+  const wanted = Number.parseInt(count, 10);
+  const selected = wanted >= 1 ? pairs.slice(0, wanted) : [];
   return html`
     <div class="toolbar">
       <label>${t("From")}
@@ -46,13 +49,23 @@ function BulkPatch({ devices: available }) {
           ${receivers.map((device) => html`<option key=${device.name} value=${device.name}>${device.name}</option>`)}
         </select>
       </label>
+      <label>${t("Channels")}
+        <input
+          type="number"
+          min="1"
+          max=${pairs.length || 1}
+          size="4"
+          value=${count}
+          onInput=${(event) => setCount(event.currentTarget.value)}
+        />
+      </label>
       <${AsyncButton}
         variant="primary"
         small
-        disabled=${!pairs.length}
+        disabled=${!selected.length}
         description=${t("patch {transmitter} to {receiver} one to one", { transmitter: from, receiver: to })}
-        onRun=${() => api.subscribe({ rx_device: deviceRequestName(receiver), subscriptions: pairs })}
-        >${t("Patch {count} channels", { count: pairs.length })}<//>
+        onRun=${() => api.subscribe({ rx_device: deviceRequestName(receiver), subscriptions: selected })}
+        >${t("Patch {count} channels", { count: selected.length })}<//>
       <small>${t("Each transmit channel goes to the receive channel with the same number.")}</small>
     </div>
   `;

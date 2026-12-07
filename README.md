@@ -25,7 +25,7 @@ This particular fork is designed to be packaged with other software, and thus is
 | Rebuild a device's flows in one step, so unicast flows pick up new flow performance settings (Config → Flow performance → Rebuild flows) | Web UI |
 | Credits at the bottom of every page | Web UI |
 | Create several multicast flows at once (`flow create-batch`, Channels per flow) | CLI and web UI |
-| Patch one device to another 1:1 in one step (Routing → Patch 1:1) | Web UI |
+| Patch one device to another 1:1 in one step, for the number of channels you choose (Routing → Patch 1:1) | Web UI |
 | Remove the native audio and video endpoint, the JACK and PulseAudio host workers, the daemon's host audio feature, and NumPy, JACK-Client and pulsectl-asyncio | Packaging |
 | Remove the MCP server, its OAuth sign-in and the `daemon mcp-*` commands | Daemon and CLI |
 | API version 2: every request must send `NetAudio-API-Version: 2` (or `api_version=2` in the query), so clients written for upstream's API 1 are refused | API |
