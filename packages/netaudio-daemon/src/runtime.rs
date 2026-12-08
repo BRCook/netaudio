@@ -283,7 +283,7 @@ pub async fn run(
         "public_api": crate::http::versioning::descriptor(),
         "started_at": chrono::Utc::now().to_rfc3339_opts(chrono::SecondsFormat::Secs, true),
     }));
-    let assets = crate::http::web::WebAssets::open(configuration.directory()?.join("web-assets"))?;
+    let assets = crate::http::web::WebAssets::open(configuration.web_assets_path()?)?;
     let lifetime = cancellation.child_token();
     let _cancel_on_drop = lifetime.clone().drop_guard();
     let meter_streams = crate::monitoring::metering_streams::MeteringStreams::new(

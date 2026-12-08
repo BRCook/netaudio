@@ -57,7 +57,12 @@ pub struct WebAssets {
 impl WebAssets {
     pub fn open(archive: PathBuf) -> Result<Arc<Self>> {
         let generation_directory = archive.join(GENERATION);
-        std::fs::create_dir_all(&generation_directory)?;
+        std::fs::create_dir_all(&generation_directory).with_context(|| {
+            format!(
+                "create web asset directory {}",
+                generation_directory.display()
+            )
+        })?;
         let mut manifest = Manifest {
             generation: GENERATION.to_owned(),
             assets: BTreeMap::new(),

@@ -81,6 +81,12 @@ impl Configuration {
         }
     }
 
+    /// Where the daemon archives the web UI's files, so pages loaded before
+    /// an upgrade can still fetch theirs.
+    pub fn web_assets_path(&self) -> Result<PathBuf> {
+        Ok(self.writable_directory()?.join("web-assets"))
+    }
+
     pub fn preferences_path(&self) -> Result<PathBuf> {
         Ok(self.writable_directory()?.join(PREFERENCES_FILE))
     }

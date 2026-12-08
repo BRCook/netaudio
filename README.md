@@ -211,7 +211,7 @@ For a Dante Domain Manager network, `netaudio ddm login --default` guides you th
 | Files | Daemon you start yourself | System service |
 |---|---|---|
 | `config.toml` | `~/.netaudio`, `$XDG_CONFIG_HOME/netaudio` or `~/.config/netaudio`, whichever has one first, or `NETAUDIO_CONFIG` | `$CONFIGURATION_DIRECTORY`, such as `/etc/brcook-netaudio` |
-| `preferences.json`, `presets/`, `tls/daemon.pem` | Next to `config.toml` | `$STATE_DIRECTORY`, such as `/var/lib/brcook-netaudio` |
+| `preferences.json`, `presets/`, `web-assets/`, `tls/daemon.pem` | Next to `config.toml` | `$STATE_DIRECTORY`, such as `/var/lib/brcook-netaudio` |
 | `event_journal.sqlite`, `level_history.sqlite`, `shure_devices.json`, `packet_capture.sqlite` | `~/.local/share/netaudio` | `$STATE_DIRECTORY` |
 | `api.sock` | `$XDG_RUNTIME_DIR/brcook-netaudio` | `$RUNTIME_DIRECTORY`, such as `/run/brcook-netaudio` |
 
