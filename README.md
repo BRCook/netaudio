@@ -36,6 +36,8 @@ This particular fork is designed to be packaged with other software, and thus is
 | After a device is renamed, keep one record for it: remove the record under its previous name | Daemon |
 | Stop browsing mDNS channel and video services in the daemon. A standing browser re-queried every channel of every device every 96 s, which caused latency spikes on slow links. | Daemon |
 | Stop resolving mDNS channel and video services in the CLI, and drop the `media_service` field from transmit channels | CLI |
+| Choose the Dante interface in the config file, or change it while the daemon runs with `netaudio daemon interface` or `PUT /dante-interface` | Daemon, CLI and API |
+| Start without an address on the Dante interface, and restart the daemon's services when the address changes | Daemon |
 | Leave the web UI files out of the wheel; the daemon contains them | Packaging |
 | Drop `cryptography`: the daemon creates its own TLS certificate, and `netaudio daemon tls` no longer lists a named certificate's names and expiry date | CLI |
 | Keep the event journal within 100,000 events or 1 GB (`event_journal_retention`, `event_journal_maximum_megabytes`) | Daemon |
@@ -180,6 +182,25 @@ tcp = false                   # listen on the socket only
 ```
 
 `--socket` and `NETAUDIO_SOCKET` set the path for both the CLI and the daemon. `NETAUDIO_TCP=false` turns the TCP port off. With `tcp = false`, the daemon doesn't serve HTTP or HTTPS on the network.
+
+### Dante interface
+
+By default, the daemon looks for Dante devices on every interface. To use one interface, set it under `[daemon]`, or change it while the daemon runs:
+
+```toml
+[daemon]
+interface = "enp1s0.20"
+```
+
+```bash
+netaudio daemon interface            # show the interface and the ones available
+netaudio daemon interface enp1s0.20  # use enp1s0.20
+netaudio daemon interface --clear    # go back to the config file's interface
+```
+
+A change restarts the daemon's services in the same process, which takes a few seconds. The API offers the same at `GET` and `PUT /dante-interface`. `--interface` and `NETAUDIO_INTERFACE` override both, and the daemon then refuses changes through the API.
+
+If the interface has no IPv4 address, the daemon starts anyway and waits for one. Until then, it answers `/server-info`, `/dante-interface` and `/shutdown`, and returns HTTP 503 for everything else. When the interface's address changes, the daemon's services restart on the new address.
 
 For a Dante Domain Manager network, `netaudio ddm login --default` guides you through connecting to a server and choosing a domain.
 

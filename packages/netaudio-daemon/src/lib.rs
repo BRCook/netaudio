@@ -3,6 +3,7 @@ pub mod configuration;
 pub mod devices;
 pub mod events;
 pub mod http;
+pub mod interface;
 pub mod managed;
 pub mod monitoring;
 pub mod network;

@@ -2,7 +2,7 @@ use crate::configuration::{Configuration, DEFAULT_HTTP_PORT, http_address};
 use crate::devices::{discovery, registry::DeviceRegistry};
 use crate::http::{ApiError, ConnectionContext, inventory};
 use crate::monitoring::multicast::MulticastReceiver;
-use crate::network::{NetworkMonitor, NetworkSnapshot};
+use crate::network::NetworkMonitor;
 use crate::preferences::Preferences;
 use crate::state::ReadModel;
 use crate::transport::{Listener, ListenerOptions, TlsIdentity, generated};
@@ -19,7 +19,7 @@ use std::net::{IpAddr, Ipv4Addr, SocketAddr};
 use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::Duration;
-use tokio::sync::mpsc;
+use tokio::sync::{Notify, mpsc};
 use tokio::task::JoinSet;
 use tokio_util::sync::CancellationToken;
 
@@ -27,7 +27,7 @@ const DISCOVERY_QUEUE_CAPACITY: usize = 128;
 const MONITORING_QUEUE_CAPACITY: usize = 256;
 const SHUTDOWN_DEADLINE: Duration = Duration::from_secs(30);
 
-#[derive(Default)]
+#[derive(Clone, Default)]
 pub struct RuntimeOptions {
     pub port: Option<u16>,
     pub listen: Option<IpAddr>,
@@ -42,15 +42,30 @@ struct ServerState {
     cancellation: CancellationToken,
 }
 
+/// Why `run` returned.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Exit {
+    Stopped,
+    /// The Dante interface or its address changed. Run again with a fresh
+    /// configuration.
+    Restart,
+}
+
 pub async fn run(
     configuration: Configuration,
     options: RuntimeOptions,
     cancellation: CancellationToken,
-) -> Result<()> {
+) -> Result<Exit> {
     let network = NetworkMonitor::new()?;
     let snapshots = network.subscribe();
     let initial_network = snapshots.borrow().clone();
-    let local_address = interface_address(&initial_network, options.interface.as_deref())?;
+    let preferences = Arc::new(Preferences::open(configuration.preferences_path()?)?);
+    let interface = crate::interface::Choice::resolve(
+        options.interface.as_deref(),
+        &preferences,
+        &configuration,
+    )?;
+    let lookup = interface.lookup(&initial_network)?;
     let port = options.port.map(Ok).unwrap_or_else(|| {
         configuration
             .daemon
@@ -87,6 +102,35 @@ pub async fn run(
         socket.is_none(),
         "Unix sockets are unavailable on this platform: remove the socket setting"
     );
+    let local_address = match lookup {
+        crate::interface::Lookup::All => None,
+        crate::interface::Lookup::Address(address) => Some(address),
+        crate::interface::Lookup::Missing => {
+            let plain = if tcp {
+                let encrypted = configuration.tls()?.is_some();
+                Some(listen.map_or_else(
+                    || http_address(port, encrypted),
+                    |address| SocketAddr::new(address, port),
+                ))
+            } else {
+                None
+            };
+            return wait_for_address(
+                network,
+                crate::interface::Control {
+                    choice: interface,
+                    lookup,
+                    preferences,
+                    network: snapshots,
+                    restart: Arc::new(Notify::new()),
+                },
+                plain,
+                socket,
+                cancellation,
+            )
+            .await;
+        }
+    };
     let settings = if tcp { configuration.tls()? } else { None };
     let identity = if let Some(settings) = &settings {
         ensure!(
@@ -105,7 +149,6 @@ pub async fn run(
     } else {
         None
     };
-    let preferences = Arc::new(Preferences::open(configuration.preferences_path()?)?);
     let configured_metering_port = std::env::var("NETAUDIO_METERING_PORT")
         .ok()
         .map(|port| port.parse::<u16>())
@@ -267,6 +310,17 @@ pub async fn run(
         information,
         cancellation: cancellation.clone(),
     });
+    let restart = Arc::new(Notify::new());
+    let interface_changed =
+        crate::interface::address_changed(snapshots.clone(), interface.clone(), lookup);
+    tokio::pin!(interface_changed);
+    let interface_control = Arc::new(crate::interface::Control {
+        choice: interface,
+        lookup,
+        preferences: Arc::clone(&preferences),
+        network: snapshots.clone(),
+        restart: Arc::clone(&restart),
+    });
     let sessions = Arc::new(crate::managed::sessions::Sessions::default());
     let router = inventory::router(Arc::clone(&model))
         .merge(crate::http::shure::router(Arc::clone(&shure)))
@@ -282,6 +336,7 @@ pub async fn run(
             Arc::clone(&devices),
         ))
         .merge(crate::http::settings::router(monitoring_settings))
+        .merge(crate::interface::router(interface_control))
         .merge(crate::http::external_flows::router(
             Arc::clone(&model),
             sap.diagnostics(),
@@ -462,7 +517,12 @@ pub async fn run(
         Ok(()) => {
             tokio::select! {
                 biased;
-                _ = cancellation.cancelled() => Ok(()),
+                _ = cancellation.cancelled() => Ok(Exit::Stopped),
+                _ = restart.notified() => Ok(Exit::Restart),
+                _ = &mut interface_changed => {
+                    tracing::info!("the Dante interface's address changed; restarting the daemon's services");
+                    Ok(Exit::Restart)
+                }
                 completed = &mut journal_worker => {
                     journal_finished = true;
                     match completed {
@@ -482,7 +542,9 @@ pub async fn run(
         }
     };
     lifetime.cancel();
-    notify_stopping();
+    if !matches!(outcome, Ok(Exit::Restart)) {
+        notify_stopping();
+    }
     let cleanup = tokio::time::timeout(SHUTDOWN_DEADLINE, async {
         devices.stop().await;
         model.close()?;
@@ -512,30 +574,96 @@ pub async fn run(
     outcome
 }
 
-fn interface_address(
-    network: &NetworkSnapshot,
-    selected: Option<&str>,
-) -> Result<Option<Ipv4Addr>> {
-    let Some(selected) = selected else {
-        return Ok(None);
-    };
-    let matches = network
-        .interfaces
-        .iter()
-        .filter(|interface| {
-            interface.name == selected || interface.network.addr().to_string() == selected
+/// Serves the interface setting, the server information and shutdown while
+/// the Dante interface has no IPv4 address. Other requests get HTTP 503.
+/// Returns `Exit::Restart` once the interface has an address, or when the
+/// interface setting changes.
+async fn wait_for_address(
+    network: NetworkMonitor,
+    control: crate::interface::Control,
+    plain: Option<SocketAddr>,
+    socket: Option<PathBuf>,
+    cancellation: CancellationToken,
+) -> Result<Exit> {
+    let name = control.choice.name.clone().unwrap_or_default();
+    tracing::warn!(interface = %name, "the Dante interface has no IPv4 address; waiting for one");
+    let lifetime = cancellation.child_token();
+    let _cancel_on_drop = lifetime.clone().drop_guard();
+    let information = Arc::new(json!({
+        "hostname": hostname::get()?.to_str().context("hostname is not UTF-8")?.trim_end_matches(".local"),
+        "product": "netaudio",
+        "version": env!("CARGO_PKG_VERSION"),
+        "implementation": "rust",
+        "build_id": env!("NETAUDIO_BUILD_ID"),
+        "public_api": crate::http::versioning::descriptor(),
+        "started_at": chrono::Utc::now().to_rfc3339_opts(chrono::SecondsFormat::Secs, true),
+        "state": "waiting_for_address",
+    }));
+    let restart = Arc::clone(&control.restart);
+    let appeared = crate::interface::address_changed(
+        control.network.clone(),
+        control.choice.clone(),
+        crate::interface::Lookup::Missing,
+    );
+    let message = format!("netaudio is waiting for an IPv4 address on {name}");
+    let router = crate::interface::router(Arc::new(control))
+        .merge(
+            Router::new()
+                .route("/server-info", get(server_info))
+                .route("/shutdown", post(shutdown))
+                .with_state(Arc::new(ServerState {
+                    information,
+                    cancellation: cancellation.clone(),
+                })),
+        )
+        .fallback(move || {
+            let message = message.clone();
+            async move { ApiError::unavailable(message) }
         })
-        .filter_map(|interface| match interface.network.addr() {
-            IpAddr::V4(address) => Some(address),
-            IpAddr::V6(_) => None,
-        })
-        .collect::<std::collections::BTreeSet<_>>();
+        .layer(middleware::from_fn(crate::http::versioning::select))
+        .layer(middleware::from_fn(crate::http::origin::protect));
 
-    match matches.len() {
-        0 => bail!("interface {selected} has no IPv4 address"),
-        1 => Ok(matches.first().copied()),
-        _ => bail!("interface {selected} has several IPv4 addresses; select an address explicitly"),
+    let mut tasks = JoinSet::new();
+    tasks.spawn(network.run(lifetime.clone()));
+    #[cfg(unix)]
+    if let Some(path) = socket.as_deref() {
+        let listener = Listener::bind_unix(path, ListenerOptions::default())?;
+        tracing::info!(path = %listener.describe()?, "native HTTP socket ready");
+        tasks.spawn(listener.serve(router.clone(), lifetime.clone()));
     }
+    #[cfg(not(unix))]
+    let _ = socket;
+    if let Some(address) = plain {
+        let listener = Listener::bind(address, None, ListenerOptions::default()).await?;
+        tracing::info!(address = %listener.describe()?, "native HTTP listener ready");
+        tasks.spawn(listener.serve(router, lifetime.clone()));
+    }
+    notify_waiting(&name);
+
+    let outcome = tokio::select! {
+        biased;
+        _ = cancellation.cancelled() => Ok(Exit::Stopped),
+        _ = restart.notified() => Ok(Exit::Restart),
+        _ = appeared => {
+            tracing::info!(interface = %name, "the Dante interface has an IPv4 address; starting");
+            Ok(Exit::Restart)
+        }
+        completed = tasks.join_next() => match completed {
+            Some(Ok(Err(error))) => Err(error.context("daemon component failed")),
+            Some(Err(error)) => Err(error.into()),
+            _ => Err(anyhow::anyhow!("daemon component stopped unexpectedly")),
+        },
+    };
+    lifetime.cancel();
+    if !matches!(outcome, Ok(Exit::Restart)) {
+        notify_stopping();
+    }
+    while let Some(result) = tasks.join_next().await {
+        if let Ok(Err(error)) = result {
+            tracing::debug!(%error, "component ended during shutdown");
+        }
+    }
+    outcome
 }
 
 async fn server_info(State(state): State<Arc<ServerState>>) -> axum::response::Response {
@@ -574,6 +702,18 @@ fn notify_ready() -> Result<()> {
     ])?;
 
     Ok(())
+}
+
+fn notify_waiting(interface: &str) {
+    #[cfg(target_os = "linux")]
+    if let Err(error) = sd_notify::notify(&[
+        sd_notify::NotifyState::Ready,
+        sd_notify::NotifyState::Status(&format!("Waiting for an IPv4 address on {interface}")),
+    ]) {
+        tracing::warn!(%error, "could not notify service manager");
+    }
+    #[cfg(not(target_os = "linux"))]
+    let _ = interface;
 }
 
 fn notify_stopping() {

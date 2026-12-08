@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 import asyncio
-import json
 import logging
 import os
 import socket
@@ -17,7 +16,13 @@ import typer
 from netaudio.cli_support.context import HELP_CONTEXT_SETTINGS
 from netaudio.cli_support.output import output_single, structured_output_selected
 from netaudio.daemon import service_install
-from netaudio.daemon.client import forget_devices_on_daemon, get_device_summaries_from_daemon, shutdown_daemon
+from netaudio.daemon.client import (
+    forget_devices_on_daemon,
+    get_dante_interface_from_daemon,
+    get_device_summaries_from_daemon,
+    set_dante_interface_on_daemon,
+    shutdown_daemon,
+)
 from netaudio.icons import icon
 
 app = typer.Typer(help="Manage the netaudio daemon.", no_args_is_help=True, context_settings=HELP_CONTEXT_SETTINGS)
@@ -231,6 +236,47 @@ def restart(
             raise typer.Exit(code=1)
 
     start(daemon_port=daemon_port)
+
+
+@app.command()
+def interface(
+    name: Optional[str] = typer.Argument(None, help="The interface for Dante devices, such as enp1s0.20."),
+    clear: bool = typer.Option(False, "--clear", help="Remove the setting, so the config file's interface applies."),
+):
+    """Show or change the Dante interface."""
+    if name is not None and clear:
+        typer.echo("Give an interface name or --clear, not both.", err=True)
+        raise typer.Exit(code=2)
+
+    if name is None and not clear:
+        status_code, data = asyncio.run(get_dante_interface_from_daemon())
+        if status_code != 200 or data is None:
+            typer.echo("The daemon isn't running, or didn't answer.", err=True)
+            raise typer.Exit(code=1)
+        if structured_output_selected():
+            output_single(data)
+            return
+        states = {
+            "watching": f"watching {data.get('address')}",
+            "waiting_for_address": "waiting for an IPv4 address",
+            "all_interfaces": "every interface",
+        }
+        typer.echo(f"Dante interface: {data.get('name') or 'every interface'} ({data.get('source')})")
+        typer.echo(f"State: {states.get(data.get('state'), data.get('state'))}")
+        typer.echo("Interfaces:")
+        for entry in data.get("interfaces", []):
+            addresses = ", ".join(entry.get("addresses") or []) or "no IPv4 address"
+            typer.echo(f"  {entry.get('name')}: {addresses}")
+        return
+
+    status_code, data = asyncio.run(set_dante_interface_on_daemon(None if clear else name))
+    if status_code == 202:
+        target = "the config file's interface" if clear else name
+        typer.echo(f"Dante interface set to {target}. The daemon's services are restarting.")
+        return
+    message = (data or {}).get("error") or "The daemon isn't running, or didn't answer."
+    typer.echo(message, err=True)
+    raise typer.Exit(code=1)
 
 
 @app.command()

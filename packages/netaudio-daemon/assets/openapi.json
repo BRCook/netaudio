@@ -73,6 +73,105 @@
     }
   ],
   "paths": {
+    "/dante-interface": {
+      "get": {
+        "operationId": "getDanteInterface",
+        "summary": "Read the Dante interface",
+        "description": "The interface netaudio uses to find and control Dante devices, its address, and the interfaces on this machine.",
+        "tags": [
+          "Network"
+        ],
+        "security": [],
+        "responses": {
+          "200": {
+            "description": "The Dante interface.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DanteInterface"
+                }
+              }
+            }
+          },
+          "500": {
+            "$ref": "#/components/responses/Error500"
+          }
+        }
+      },
+      "put": {
+        "operationId": "setDanteInterface",
+        "summary": "Change the Dante interface",
+        "description": "Saves the choice as a preference and restarts the daemon's services in the same process, which takes a few seconds. Event streams close, and the API is unavailable until the services are back. null clears the preference, so the config file's interface applies. Refused with HTTP 409 when the --interface option sets the interface.",
+        "tags": [
+          "Network"
+        ],
+        "security": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "name": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  }
+                },
+                "required": [
+                  "name"
+                ]
+              },
+              "example": {
+                "name": "enp1s0.20"
+              }
+            }
+          }
+        },
+        "responses": {
+          "202": {
+            "description": "Saved; the services are restarting.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "name": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "restarting": {
+                      "type": "boolean",
+                      "const": true
+                    }
+                  },
+                  "required": [
+                    "name",
+                    "restarting"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error404"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error409"
+          },
+          "500": {
+            "$ref": "#/components/responses/Error500"
+          }
+        }
+      }
+    },
     "/api": {
       "get": {
         "operationId": "getApiDescriptor",
@@ -8034,6 +8133,76 @@
   },
   "components": {
     "schemas": {
+      "DanteInterface": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The chosen interface name, or an IPv4 address on it. null means every interface."
+          },
+          "source": {
+            "type": "string",
+            "enum": [
+              "argument",
+              "preference",
+              "configuration",
+              "default"
+            ],
+            "description": "Where the choice comes from: the --interface option, PUT /dante-interface, interface under [daemon] in the config file, or none."
+          },
+          "address": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The interface's IPv4 address, while netaudio is watching it."
+          },
+          "state": {
+            "type": "string",
+            "enum": [
+              "watching",
+              "waiting_for_address",
+              "all_interfaces"
+            ]
+          },
+          "changeable": {
+            "type": "boolean",
+            "description": "false when the --interface option sets the interface."
+          },
+          "interfaces": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "name": {
+                  "type": "string"
+                },
+                "addresses": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                }
+              },
+              "required": [
+                "name",
+                "addresses"
+              ]
+            }
+          }
+        },
+        "required": [
+          "name",
+          "source",
+          "address",
+          "state",
+          "changeable",
+          "interfaces"
+        ]
+      },
       "AcceptedCommand": {
         "type": "object",
         "properties": {
@@ -9794,6 +9963,11 @@
           },
           "public_api": {
             "$ref": "#/components/schemas/PublicApi"
+          },
+          "state": {
+            "type": "string",
+            "const": "waiting_for_address",
+            "description": "Present only while the Dante interface has no IPv4 address. Until it has one, the daemon answers /server-info, /dante-interface and /shutdown, and returns HTTP 503 for everything else."
           }
         },
         "required": [

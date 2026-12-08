@@ -213,6 +213,16 @@ async def get_event_journal_from_daemon(
     return status, data if isinstance(data, dict) else None
 
 
+async def get_dante_interface_from_daemon() -> tuple[int | None, dict | None]:
+    status, data = await _daemon_request("GET", "/dante-interface")
+    return status, data if isinstance(data, dict) else None
+
+
+async def set_dante_interface_on_daemon(name: str | None) -> tuple[int | None, dict | None]:
+    status, data = await _daemon_request("PUT", "/dante-interface", {"name": name})
+    return status, data if isinstance(data, dict) else None
+
+
 async def clear_event_journal_on_daemon() -> tuple[int | None, dict | None]:
     status, data = await _daemon_request("DELETE", "/event-journal")
     return status, data if isinstance(data, dict) else None

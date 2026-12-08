@@ -1,7 +1,7 @@
 use anyhow::{Context, Result};
 use clap::Parser;
 use netaudio_daemon::configuration::Configuration;
-use netaudio_daemon::runtime::{self, RuntimeOptions};
+use netaudio_daemon::runtime::{self, Exit, RuntimeOptions};
 use std::net::IpAddr;
 use std::path::PathBuf;
 use tokio_util::sync::CancellationToken;
@@ -49,31 +49,37 @@ fn main() -> Result<()> {
 }
 
 async fn run(arguments: Arguments) -> Result<()> {
-    let configuration =
-        Configuration::load(arguments.config.as_deref(), arguments.profile.as_deref())?;
     let cancellation = CancellationToken::new();
-    let daemon = runtime::run(
-        configuration,
-        RuntimeOptions {
-            port: arguments.port,
-            listen: arguments.listen,
-            socket: arguments.socket,
-            interface: arguments.interface,
-            capture: arguments.capture,
-            dissect: arguments.dissect,
-        },
-        cancellation.clone(),
-    );
-    tokio::pin!(daemon);
+    let options = RuntimeOptions {
+        port: arguments.port,
+        listen: arguments.listen,
+        socket: arguments.socket,
+        interface: arguments.interface,
+        capture: arguments.capture,
+        dissect: arguments.dissect,
+    };
+    let shutdown = shutdown_signal();
+    tokio::pin!(shutdown);
 
-    tokio::select! {
-        result = &mut daemon => result,
-        signal = shutdown_signal() => {
-            cancellation.cancel();
-            let result = daemon.await;
-            signal?;
-            result
+    loop {
+        let configuration =
+            Configuration::load(arguments.config.as_deref(), arguments.profile.as_deref())?;
+        let daemon = runtime::run(configuration, options.clone(), cancellation.clone());
+        tokio::pin!(daemon);
+
+        let exit = tokio::select! {
+            result = &mut daemon => result?,
+            signal = &mut shutdown => {
+                cancellation.cancel();
+                let result = daemon.await;
+                signal?;
+                return result.map(|_| ());
+            }
+        };
+        if exit == Exit::Stopped || cancellation.is_cancelled() {
+            return Ok(());
         }
+        tracing::info!("restarting the daemon's services");
     }
 }
 
