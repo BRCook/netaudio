@@ -340,6 +340,7 @@ impl DeviceRegistry {
                 devices.insert(key.clone(), Arc::clone(&device));
                 (device, true)
             };
+            self.retire_previous_names(&mut devices, &key)?;
             self.refresh_associations(&devices)?;
             result
         };
@@ -358,6 +359,79 @@ impl DeviceRegistry {
                 state.generation
             };
             self.schedule_refresh(key, device, generation)?;
+        }
+
+        Ok(())
+    }
+
+    /// Removes the records a renamed device left behind. A Dante device's
+    /// mDNS instance name is its device name, so after a rename its services
+    /// arrive under a new key. Another record with the same IP address and
+    /// MAC address is the same device under its previous name.
+    fn retire_previous_names(
+        &self,
+        devices: &mut BTreeMap<String, Arc<Device>>,
+        key: &str,
+    ) -> Result<()> {
+        let mac_address = |record: &DeviceRecord| {
+            record
+                .properties
+                .get("mac_address")
+                .and_then(Value::as_str)
+                .map(str::to_ascii_lowercase)
+        };
+        let Some(device) = devices.get(key) else {
+            return Ok(());
+        };
+        let (address, mac) = {
+            let state = device
+                .state
+                .lock()
+                .map_err(|_| anyhow::anyhow!("device lock poisoned"))?;
+            let Some(mac) = mac_address(&state.record) else {
+                return Ok(());
+            };
+            (state.record.address, mac)
+        };
+
+        let mut previous = Vec::new();
+        for (other, device) in devices.iter() {
+            if other == key {
+                continue;
+            }
+            let state = device
+                .state
+                .lock()
+                .map_err(|_| anyhow::anyhow!("device lock poisoned"))?;
+            if !state.record.retired
+                && state.record.address == address
+                && mac_address(&state.record).as_deref() == Some(mac.as_str())
+            {
+                previous.push(other.clone());
+            }
+        }
+
+        for other in previous {
+            if let Some(device) = devices.remove(&other) {
+                let mut state = device
+                    .state
+                    .lock()
+                    .map_err(|_| anyhow::anyhow!("device lock poisoned"))?;
+                state.generation += 1;
+                state.identity_generation += 1;
+                state.record.retired = true;
+                state.record.online = false;
+                state.record.services.clear();
+            }
+            self.retire_association(&other)?;
+            self.refresh_queue.remove(&other)?;
+            self.metering.invalidate(&other)?;
+            self.model.remove_device(&other)?;
+            tracing::info!(
+                previous = other,
+                current = key,
+                "removed a renamed device's record under its previous name"
+            );
         }
 
         Ok(())
