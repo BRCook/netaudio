@@ -4,7 +4,7 @@ import ipaddress
 
 from zeroconf import DNSOutgoing, DNSQuestion
 
-from netaudio.dante.const import SERVICES
+from netaudio.dante.const import DEVICE_SERVICES
 
 
 def discovery_destination(address: str | None) -> str | None:
@@ -29,11 +29,11 @@ def request_discovery(zeroconf, address: str | None = None) -> dict:
     query = DNSOutgoing(0, multicast=destination is None)
     # RFC 6762 sections 5.4 and 5.5: direct unicast implies QU response behavior.
     question_class = 0x8001 if destination is None else 1
-    for service_type in SERVICES:
+    for service_type in DEVICE_SERVICES:
         query.add_question(DNSQuestion(service_type, 12, question_class))
     zeroconf.async_send(query, addr=destination, port=5353)
     return {
         "query_requested": True,
         "destination": destination or "224.0.0.251",
-        "service_types": list(SERVICES),
+        "service_types": list(DEVICE_SERVICES),
     }

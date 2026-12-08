@@ -35,6 +35,7 @@ This particular fork is designed to be packaged with other software, and thus is
 | Stop advertising the daemon over mDNS, so netaudio sends only Dante traffic on the Dante interface | Daemon |
 | After a device is renamed, keep one record for it: remove the record under its previous name | Daemon |
 | Stop browsing mDNS channel and video services in the daemon. A standing browser re-queried every channel of every device every 96 s, which caused latency spikes on slow links. | Daemon |
+| Stop resolving mDNS channel and video services in the CLI, and drop the `media_service` field from transmit channels | CLI |
 | Leave the web UI files out of the wheel; the daemon contains them | Packaging |
 | Drop `cryptography`: the daemon creates its own TLS certificate, and `netaudio daemon tls` no longer lists a named certificate's names and expiry date | CLI |
 | Keep the event journal within 100,000 events or 1 GB (`event_journal_retention`, `event_journal_maximum_megabytes`) | Daemon |

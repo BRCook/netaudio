@@ -55,6 +55,11 @@ from netaudio.core._protocols import (
     PROTOCOL_LABELS,
 )
 
+# The mDNS service types netaudio browses. Channel and video services are left
+# out: resolving them asks for every channel of every device, and netaudio
+# reads channels from the device instead.
+DEVICE_SERVICES = [SERVICE_ARC, SERVICE_CMC, SERVICE_DBC]
+
 __all__ = [
     "SERVICE_ARC",
     "SERVICE_CHAN",
@@ -62,6 +67,7 @@ __all__ = [
     "SERVICE_DBC",
     "SERVICE_VIDEO",
     "SERVICES",
+    "DEVICE_SERVICES",
     "MEDIA_SERVICE_TYPES",
     "MULTICAST_GROUP_HEARTBEAT",
     "MULTICAST_GROUP_CONTROL_MONITORING",

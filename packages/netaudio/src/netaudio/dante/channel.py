@@ -55,7 +55,6 @@ class DanteChannel:
         self.format_descriptor_hexadecimal = None
         self.sample_rate = None
         self.encoding = None
-        self.media_service = None
         self.can_subscribe_self: bool | None = None
         self.direct_can_subscribe_self: bool | None = None
         self.can_rename: bool | None = None

@@ -39,7 +39,7 @@ from netaudio.dante.const import (
     SERVICE_ARC,
     SERVICE_CMC,
     SERVICE_DBC,
-    SERVICES,
+    DEVICE_SERVICES,
 )
 from netaudio.dante.core_transport import CoreTransport
 from netaudio.dante.diagnostic_logs import (
@@ -146,7 +146,6 @@ class DanteApplication:
         from netaudio.common.app_config import settings as app_settings
 
         self.devices: dict = {}
-        self.media_services: dict[str, dict] = {}
         self.dispatcher = DanteEventDispatcher()
         from netaudio.dante.panel_transport import PanelTransport
 
@@ -1185,29 +1184,6 @@ class DanteApplication:
                 continue
             if page is not None:
                 apply(page)
-        if getattr(self, "media_services", None):
-            self._attach_media_services(device)
-
-    def _attach_media_services(self, device) -> None:
-        device_names = {str(device.name).casefold(), str(device.server_name).removesuffix(".local.").casefold()}
-        for service in self.media_services.values():
-            service_type = service.get("type")
-            service_name = service.get("name", "")
-            suffix = f".{service_type}"
-            if not service_name.casefold().endswith(suffix.casefold()):
-                continue
-            source_name = service_name[: -len(suffix)]
-            if "@" not in source_name:
-                continue
-            channel_name, source_device_name = source_name.rsplit("@", 1)
-            if source_device_name.casefold() not in device_names:
-                continue
-            channel = next(
-                (entry for entry in device.tx_channels.values() if entry.name == channel_name),
-                None,
-            )
-            if channel is not None:
-                channel.media_service = service
 
     def arc_port_for_address(self, device_ip_address: str) -> int:
         devices = self._devices_by_ip(device_ip_address)
@@ -1285,7 +1261,7 @@ class DanteApplication:
         browser.aio_zc = AsyncZeroconf(**browser.get_zeroconf_kwargs())
         browser.aio_browser = AsyncServiceBrowser(
             browser.aio_zc.zeroconf,
-            SERVICES,
+            DEVICE_SERVICES,
             handlers=[browser.async_on_service_state_change],
         )
 
@@ -3002,6 +2978,5 @@ class DanteApplication:
 
         if devices:
             self.devices.update(devices)
-        self.media_services = dict(getattr(browser, "media_services", {}))
 
         return self.devices

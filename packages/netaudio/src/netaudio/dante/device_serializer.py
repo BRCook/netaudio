@@ -209,7 +209,6 @@ CHANNEL_OPTIONAL_FIELDS = (
     "media_local_id",
     "media_type",
     "media_type_code",
-    "media_service",
     "managed_can_subscribe_self",
     "managed_can_subscribe_self_fresh",
     "muted",

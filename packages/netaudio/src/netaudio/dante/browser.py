@@ -21,7 +21,7 @@ from zeroconf.asyncio import (
 )
 
 from netaudio.common.app_config import settings as app_settings
-from netaudio.dante.const import MEDIA_SERVICE_TYPES, SERVICE_ARC, SERVICE_CMC, SERVICES
+from netaudio.dante.const import DEVICE_SERVICES, SERVICE_ARC, SERVICE_CMC
 from netaudio.dante.device import DanteDevice
 from netaudio.dante.discovery import request_discovery
 from netaudio.dante.latency import nanoseconds_to_milliseconds
@@ -38,7 +38,6 @@ class ZeroconfKwargs(TypedDict, total=False):
 class DanteBrowser:
     def __init__(self, mdns_timeout: float, queue: Queue | None = None, app=None) -> None:
         self._devices: dict = {}
-        self.media_services: dict[str, dict] = {}
         self.services: list[asyncio.Future] = []
         self._state_change_tasks: set[asyncio.Task] = set()
         self.queue: Queue | None = queue
@@ -176,7 +175,7 @@ class DanteBrowser:
         name: str,
         state_change: ServiceStateChange,
     ) -> None:
-        if self.queue is not None and service_type not in MEDIA_SERVICE_TYPES:
+        if self.queue is not None:
             loop = asyncio.get_running_loop()
             state_task = loop.create_task(
                 self.async_parse_state_change(zeroconf, service_type, name, state_change),
@@ -202,9 +201,6 @@ class DanteBrowser:
         name: str,
         state_change: ServiceStateChange,
     ) -> None:
-        if service_type in MEDIA_SERVICE_TYPES:
-            return
-
         self.sync_parse_state_change(zeroconf, service_type, name, state_change)
 
     def get_zeroconf_kwargs(self) -> ZeroconfKwargs:
@@ -231,7 +227,7 @@ class DanteBrowser:
 
     async def async_run(self) -> None:
         self.aio_zc = AsyncZeroconf(**self.get_zeroconf_kwargs())
-        services = SERVICES
+        services = DEVICE_SERVICES
 
         self.aio_browser = AsyncServiceBrowser(
             self.aio_zc.zeroconf,
@@ -311,11 +307,6 @@ class DanteBrowser:
                 continue
             service = service_task.result()
             if not service:
-                continue
-            if service.get("type") in MEDIA_SERVICE_TYPES:
-                self.media_services[service["name"]] = service
-                if self._app is not None:
-                    self._app.media_services[service["name"]] = service
                 continue
             resolved_services.append(service)
 
