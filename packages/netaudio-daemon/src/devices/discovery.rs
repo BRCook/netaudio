@@ -3,7 +3,7 @@ use anyhow::{Context, Result, bail};
 use futures_util::stream::{BoxStream, SelectAll};
 use futures_util::{StreamExt, stream};
 use mdns_sd::{DaemonEvent, DaemonStatus, IfKind, ResolvedService, ServiceDaemon, ServiceEvent};
-use netaudio_core::protocol::{SERVICE_ARC, SERVICE_CHAN, SERVICE_CMC, SERVICE_DBC, SERVICE_VIDEO};
+use netaudio_core::protocol::{SERVICE_ARC, SERVICE_CMC, SERVICE_DBC};
 use serde::Serialize;
 use std::collections::BTreeMap;
 use std::net::{IpAddr, Ipv4Addr};
@@ -11,13 +11,10 @@ use std::time::Duration;
 use tokio::sync::{mpsc, watch};
 use tokio_util::sync::CancellationToken;
 
-const SERVICE_TYPES: [&str; 5] = [
-    SERVICE_ARC,
-    SERVICE_CHAN,
-    SERVICE_CMC,
-    SERVICE_DBC,
-    SERVICE_VIDEO,
-];
+/// The mDNS service types the daemon browses. Channel and video services are
+/// left out: a standing browser re-queries every channel of every device each
+/// time its record's TTL runs low, and the daemon reads channels over ARC.
+const SERVICE_TYPES: [&str; 3] = [SERVICE_ARC, SERVICE_CMC, SERVICE_DBC];
 const SHUTDOWN_DEADLINE: Duration = Duration::from_secs(5);
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
@@ -47,10 +44,6 @@ impl DiscoveredService {
 
     pub fn property(&self, key: &str) -> Option<&str> {
         self.properties.get(key).and_then(Option::as_deref)
-    }
-
-    pub fn is_media(&self) -> bool {
-        matches!(self.service_type.as_str(), SERVICE_CHAN | SERVICE_VIDEO)
     }
 
     fn resolved(

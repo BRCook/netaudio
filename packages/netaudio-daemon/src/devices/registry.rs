@@ -114,7 +114,6 @@ pub struct DeviceRegistry {
     journal: Arc<Journal>,
     devices: RwLock<BTreeMap<String, Arc<Device>>>,
     association_generation: std::sync::atomic::AtomicU64,
-    media: RwLock<BTreeMap<String, DiscoveredService>>,
     local_address: Option<Ipv4Addr>,
     refreshes: Arc<Semaphore>,
     refresh_queue: RefreshQueue,
@@ -144,7 +143,6 @@ impl DeviceRegistry {
             journal,
             devices: RwLock::new(BTreeMap::new()),
             association_generation: std::sync::atomic::AtomicU64::new(1),
-            media: RwLock::new(BTreeMap::new()),
             local_address,
             refreshes: Arc::new(Semaphore::new(MAXIMUM_CONCURRENT_REFRESHES)),
             refresh_queue: RefreshQueue::default(),
@@ -229,18 +227,8 @@ impl DeviceRegistry {
 
     pub async fn observe(self: &Arc<Self>, event: DiscoveryEvent) -> Result<()> {
         match event {
-            DiscoveryEvent::Resolved(service) if service.is_media() => {
-                self.media
-                    .write()
-                    .map_err(|_| anyhow::anyhow!("media inventory lock poisoned"))?
-                    .insert(service.name.clone(), service);
-            }
             DiscoveryEvent::Resolved(service) => self.attach(service).await?,
             DiscoveryEvent::Removed { name, .. } => {
-                self.media
-                    .write()
-                    .map_err(|_| anyhow::anyhow!("media inventory lock poisoned"))?
-                    .remove(&name);
                 let devices = self
                     .devices
                     .write()
@@ -264,11 +252,6 @@ impl DeviceRegistry {
                 self.refresh_associations(&devices)?;
             }
             DiscoveryEvent::NetworkChanged => {
-                self.media
-                    .write()
-                    .map_err(|_| anyhow::anyhow!("media inventory lock poisoned"))?
-                    .clear();
-
                 let devices = self
                     .devices
                     .write()
@@ -1889,16 +1872,6 @@ impl DeviceRegistry {
         self.model
             .replace_device(record.key.clone(), record.presentation()?)?;
         Ok(())
-    }
-
-    pub fn media_services(&self) -> Result<Vec<DiscoveredService>> {
-        Ok(self
-            .media
-            .read()
-            .map_err(|_| anyhow::anyhow!("media inventory lock poisoned"))?
-            .values()
-            .cloned()
-            .collect())
     }
 
     pub fn control_address(&self, key: &str) -> Result<Option<DeviceAddress>> {
