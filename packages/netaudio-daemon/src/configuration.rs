@@ -71,8 +71,18 @@ impl Configuration {
             .context("configuration path has no parent directory")
     }
 
+    /// The directory for files the daemon writes and the config file's
+    /// directory doesn't hold: the service's state directory when systemd
+    /// sets `STATE_DIRECTORY`, otherwise the config file's directory.
+    fn writable_directory(&self) -> Result<PathBuf> {
+        match service_state_directory() {
+            Some(directory) => Ok(directory),
+            None => Ok(self.directory()?.to_owned()),
+        }
+    }
+
     pub fn preferences_path(&self) -> Result<PathBuf> {
-        Ok(self.directory()?.join(PREFERENCES_FILE))
+        Ok(self.writable_directory()?.join(PREFERENCES_FILE))
     }
 
     pub fn preset_directory(&self) -> Result<PathBuf> {
@@ -84,7 +94,7 @@ impl Configuration {
                     .context("preset_directory must be a nonempty path")?;
                 resolve_path(Path::new(path))
             }
-            None => Ok(self.directory()?.join("presets")),
+            None => Ok(self.writable_directory()?.join("presets")),
         }
     }
 
@@ -101,9 +111,7 @@ impl Configuration {
             });
         }
 
-        Ok(dirs::home_dir()
-            .context("home directory unavailable")?
-            .join(".local/share/netaudio/level_history.sqlite"))
+        Ok(state_directory()?.join("level_history.sqlite"))
     }
 
     pub fn event_journal_path(&self) -> Result<PathBuf> {
@@ -119,9 +127,7 @@ impl Configuration {
             });
         }
 
-        Ok(dirs::home_dir()
-            .context("home directory unavailable")?
-            .join(".local/share/netaudio/event_journal.sqlite"))
+        Ok(state_directory()?.join("event_journal.sqlite"))
     }
 
     pub fn shure_memory_path(&self) -> Result<PathBuf> {
@@ -137,9 +143,7 @@ impl Configuration {
                 self.directory()?.join(path)
             });
         }
-        Ok(dirs::home_dir()
-            .context("Home directory unavailable")?
-            .join(".local/share/netaudio/shure_devices.json"))
+        Ok(state_directory()?.join("shure_devices.json"))
     }
 
     /// Where the API's Unix socket goes, or `None` for no socket. In order:
@@ -245,18 +249,16 @@ impl Configuration {
             self.directory()?,
         )?;
         let generated = primary.is_none();
-        let primary = primary.unwrap_or_else(|| {
-            let identity = self
-                .path
-                .parent()
-                .expect("validated configuration directory")
-                .join("tls")
-                .join("daemon.pem");
-            CertificatePaths {
-                certificate: identity.clone(),
-                key: identity,
+        let primary = match primary {
+            Some(primary) => primary,
+            None => {
+                let identity = self.writable_directory()?.join("tls").join("daemon.pem");
+                CertificatePaths {
+                    certificate: identity.clone(),
+                    key: identity,
+                }
             }
-        });
+        };
         let port = match settings.get("tls_port") {
             None => DEFAULT_TLS_PORT,
             Some(Value::Integer(port)) => u16::try_from(*port)
@@ -299,6 +301,23 @@ pub fn http_address(port: u16, encrypted: bool) -> SocketAddr {
     SocketAddr::new(IpAddr::V4(address), port)
 }
 
+/// The service's state directory, when systemd sets `STATE_DIRECTORY`.
+fn service_state_directory() -> Option<PathBuf> {
+    let directories = env::var_os("STATE_DIRECTORY").filter(|value| !value.is_empty())?;
+    env::split_paths(&directories).next()
+}
+
+/// Where the daemon keeps its history: the service's state directory
+/// (`STATE_DIRECTORY`), or `~/.local/share/netaudio`.
+pub fn state_directory() -> Result<PathBuf> {
+    if let Some(directory) = service_state_directory() {
+        return Ok(directory);
+    }
+    Ok(dirs::home_dir()
+        .context("home directory unavailable")?
+        .join(".local/share/netaudio"))
+}
+
 pub fn default_config_path() -> Result<PathBuf> {
     let paths = config_search_paths()?;
     let selected = paths
@@ -312,6 +331,12 @@ pub fn default_config_path() -> Result<PathBuf> {
 pub fn config_search_paths() -> Result<Vec<PathBuf>> {
     if let Some(path) = env::var_os(CONFIGURATION_ENVIRONMENT).filter(|value| !value.is_empty()) {
         return Ok(vec![resolve_path(Path::new(&path))?]);
+    }
+    if let Some(directory) = env::var_os("CONFIGURATION_DIRECTORY")
+        .filter(|value| !value.is_empty())
+        .and_then(|directories| env::split_paths(&directories).next())
+    {
+        return Ok(vec![directory.join(CONFIGURATION_FILE)]);
     }
 
     let home = dirs::home_dir().context("home directory is unavailable")?;

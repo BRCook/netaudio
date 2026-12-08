@@ -60,9 +60,7 @@ pub async fn open(
                     .as_str()
                     .context("Capture database path must be a string")?,
             ))?,
-            None => dirs::home_dir()
-                .context("Home directory unavailable")?
-                .join(".local/share/netaudio/packet_capture.sqlite"),
+            None => crate::configuration::state_directory()?.join("packet_capture.sqlite"),
         })
     } else {
         None

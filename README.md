@@ -38,6 +38,8 @@ This particular fork is designed to be packaged with other software, and thus is
 | Stop resolving mDNS channel and video services in the CLI, and drop the `media_service` field from transmit channels | CLI |
 | Choose the Dante interface in the config file, or change it while the daemon runs with `netaudio daemon interface` or `PUT /dante-interface` | Daemon, CLI and API |
 | Start without an address on the Dante interface, and restart the daemon's services when the address changes | Daemon |
+| Keep files in systemd's state and configuration directories when the daemon runs as a system service | Daemon |
+| Add the `brcook-netaudio.service` system unit, and control it with `netaudio daemon start`, `stop`, `restart` and `status` | Packaging and CLI |
 | Leave the web UI files out of the wheel; the daemon contains them | Packaging |
 | Drop `cryptography`: the daemon creates its own TLS certificate, and `netaudio daemon tls` no longer lists a named certificate's names and expiry date | CLI |
 | Keep the event journal within 100,000 events or 1 GB (`event_journal_retention`, `event_journal_maximum_megabytes`) | Daemon |
@@ -203,6 +205,21 @@ A change restarts the daemon's services in the same process, which takes a few s
 If the interface has no IPv4 address, the daemon starts anyway and waits for one. Until then, it answers `/server-info`, `/dante-interface` and `/shutdown`, and returns HTTP 503 for everything else. When the interface's address changes, the daemon's services restart on the new address.
 
 For a Dante Domain Manager network, `netaudio ddm login --default` guides you through connecting to a server and choosing a domain.
+
+### Files
+
+| Files | Daemon you start yourself | System service |
+|---|---|---|
+| `config.toml` | `~/.netaudio`, `$XDG_CONFIG_HOME/netaudio` or `~/.config/netaudio`, whichever has one first, or `NETAUDIO_CONFIG` | `$CONFIGURATION_DIRECTORY`, such as `/etc/brcook-netaudio` |
+| `preferences.json`, `presets/`, `tls/daemon.pem` | Next to `config.toml` | `$STATE_DIRECTORY`, such as `/var/lib/brcook-netaudio` |
+| `event_journal.sqlite`, `level_history.sqlite`, `shure_devices.json`, `packet_capture.sqlite` | `~/.local/share/netaudio` | `$STATE_DIRECTORY` |
+| `api.sock` | `$XDG_RUNTIME_DIR/brcook-netaudio` | `$RUNTIME_DIRECTORY`, such as `/run/brcook-netaudio` |
+
+`systemd/brcook-netaudio.service` is the unit for the system service. It runs the daemon as user `brcook-netaudio`, with the TCP port off. With it installed, `netaudio daemon start`, `stop`, `restart` and `status` control the system service.
+
+systemd sets `CONFIGURATION_DIRECTORY`, `STATE_DIRECTORY` and `RUNTIME_DIRECTORY` from the unit's `ConfigurationDirectory=`, `StateDirectory=` and `RuntimeDirectory=`. Paths set in `config.toml` take precedence.
+
+To move a daemon's history into the system service, stop both, then copy the files from the old home's `.local/share/netaudio`, and `preferences.json` and `presets/` from next to its `config.toml`, into the state directory. Give them to the service's user.
 
 ### Firewall
 

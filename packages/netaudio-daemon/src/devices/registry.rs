@@ -86,6 +86,49 @@ struct PacketObservation {
     clock: Option<ClockLease>,
 }
 
+/// The IP address and MAC address that identify a device across renames.
+struct DeviceIdentity {
+    address: Ipv4Addr,
+    mac_address: String,
+}
+
+fn mac_address(record: &DeviceRecord) -> Option<String> {
+    record
+        .properties
+        .get("mac_address")
+        .and_then(Value::as_str)
+        .map(str::to_ascii_lowercase)
+}
+
+fn record_identity(
+    devices: &BTreeMap<String, Arc<Device>>,
+    key: &str,
+) -> Result<Option<DeviceIdentity>> {
+    let Some(device) = devices.get(key) else {
+        return Ok(None);
+    };
+    let state = device
+        .state
+        .lock()
+        .map_err(|_| anyhow::anyhow!("device lock poisoned"))?;
+    Ok(
+        mac_address(&state.record).map(|mac_address| DeviceIdentity {
+            address: state.record.address,
+            mac_address,
+        }),
+    )
+}
+
+fn same_device(record: &DeviceRecord, identity: &DeviceIdentity) -> bool {
+    !record.retired
+        && record.address == identity.address
+        && mac_address(record).as_deref() == Some(identity.mac_address.as_str())
+}
+
+fn fold(key: &str) -> String {
+    key.to_lowercase()
+}
+
 #[derive(Default, Serialize)]
 pub struct RefreshReport {
     pub observed: Vec<&'static str>,
@@ -347,76 +390,111 @@ impl DeviceRegistry {
         Ok(())
     }
 
-    /// Removes the records a renamed device left behind. A Dante device's
-    /// mDNS instance name is its device name, so after a rename its services
-    /// arrive under a new key. Another record with the same IP address and
-    /// MAC address is the same device under its previous name.
+    /// Removes the record a renamed device left behind, when the services
+    /// at `key` arrive. A Dante device's mDNS instance name is its device
+    /// name, so after a rename its services arrive under a new key. Another
+    /// record with the same IP address and MAC address whose device now has
+    /// the name in `key` is the same device under its previous name.
+    ///
+    /// The name comes from the device itself, so services that a cache
+    /// announces again under the previous name don't remove the current
+    /// record.
     fn retire_previous_names(
         &self,
         devices: &mut BTreeMap<String, Arc<Device>>,
         key: &str,
     ) -> Result<()> {
-        let mac_address = |record: &DeviceRecord| {
-            record
-                .properties
-                .get("mac_address")
-                .and_then(Value::as_str)
-                .map(str::to_ascii_lowercase)
-        };
-        let Some(device) = devices.get(key) else {
+        let Some(identity) = record_identity(devices, key)? else {
             return Ok(());
         };
-        let (address, mac) = {
-            let state = device
-                .state
-                .lock()
-                .map_err(|_| anyhow::anyhow!("device lock poisoned"))?;
-            let Some(mac) = mac_address(&state.record) else {
-                return Ok(());
-            };
-            (state.record.address, mac)
-        };
-
         let mut previous = Vec::new();
         for (other, device) in devices.iter() {
-            if other == key {
+            if fold(other) == fold(key) {
                 continue;
             }
             let state = device
                 .state
                 .lock()
                 .map_err(|_| anyhow::anyhow!("device lock poisoned"))?;
-            if !state.record.retired
-                && state.record.address == address
-                && mac_address(&state.record).as_deref() == Some(mac.as_str())
+            if same_device(&state.record, &identity)
+                && fold(&format!("{}.local.", state.record.name)) == fold(key)
             {
                 previous.push(other.clone());
             }
         }
-
         for other in previous {
-            if let Some(device) = devices.remove(&other) {
-                let mut state = device
-                    .state
-                    .lock()
-                    .map_err(|_| anyhow::anyhow!("device lock poisoned"))?;
-                state.generation += 1;
-                state.identity_generation += 1;
-                state.record.retired = true;
-                state.record.online = false;
-                state.record.services.clear();
-            }
-            self.retire_association(&other)?;
-            self.refresh_queue.remove(&other)?;
-            self.metering.invalidate(&other)?;
-            self.model.remove_device(&other)?;
-            tracing::info!(
-                previous = other,
-                current = key,
-                "removed a renamed device's record under its previous name"
-            );
+            self.retire_renamed(devices, &other, key)?;
         }
+        Ok(())
+    }
 
+    /// Removes the record at `key` when its device has been renamed and
+    /// another record already holds the device under its new name. Called
+    /// after an inventory read, which brings the device's current name.
+    fn retire_if_renamed(&self, key: &str) -> Result<()> {
+        let mut devices = self
+            .devices
+            .write()
+            .map_err(|_| anyhow::anyhow!("device registry lock poisoned"))?;
+        let Some(identity) = record_identity(&devices, key)? else {
+            return Ok(());
+        };
+        let current = {
+            let state = devices[key]
+                .state
+                .lock()
+                .map_err(|_| anyhow::anyhow!("device lock poisoned"))?;
+            format!("{}.local.", state.record.name)
+        };
+        if fold(&current) == fold(key) {
+            return Ok(());
+        }
+        let mut renamed = None;
+        for (other, device) in devices.iter() {
+            if fold(other) != fold(&current) {
+                continue;
+            }
+            let state = device
+                .state
+                .lock()
+                .map_err(|_| anyhow::anyhow!("device lock poisoned"))?;
+            if same_device(&state.record, &identity) {
+                renamed = Some(other.clone());
+            }
+        }
+        if let Some(current) = renamed {
+            self.retire_renamed(&mut devices, key, &current)?;
+            self.refresh_associations(&devices)?;
+        }
+        Ok(())
+    }
+
+    fn retire_renamed(
+        &self,
+        devices: &mut BTreeMap<String, Arc<Device>>,
+        previous: &str,
+        current: &str,
+    ) -> Result<()> {
+        if let Some(device) = devices.remove(previous) {
+            let mut state = device
+                .state
+                .lock()
+                .map_err(|_| anyhow::anyhow!("device lock poisoned"))?;
+            state.generation += 1;
+            state.identity_generation += 1;
+            state.record.retired = true;
+            state.record.online = false;
+            state.record.services.clear();
+        }
+        self.retire_association(previous)?;
+        self.refresh_queue.remove(previous)?;
+        self.metering.invalidate(previous)?;
+        self.model.remove_device(previous)?;
+        tracing::info!(
+            previous,
+            current,
+            "removed a renamed device's record under its previous name"
+        );
         Ok(())
     }
 
@@ -538,6 +616,14 @@ impl DeviceRegistry {
             data = read_inventory(transport, protocol_identifier) => data?,
         };
         let mut report = self.accept_inventory(&device, generation, started, data)?;
+        let key = device
+            .state
+            .lock()
+            .map_err(|_| anyhow::anyhow!("device lock poisoned"))?
+            .record
+            .key
+            .clone();
+        self.retire_if_renamed(&key)?;
 
         if !report.superseded {
             tokio::select! {
@@ -1443,6 +1529,14 @@ impl DeviceRegistry {
         match read_inventory(transport, protocol_identifier).await {
             Ok(data) => {
                 let report = self.accept_inventory(device, generation, started, data)?;
+                let key = device
+                    .state
+                    .lock()
+                    .map_err(|_| anyhow::anyhow!("device lock poisoned"))?
+                    .record
+                    .key
+                    .clone();
+                self.retire_if_renamed(&key)?;
                 completion.readback_completed = !report.superseded && report.errors.is_empty();
                 completion.readback_errors = report.errors.into_values().collect();
             }

@@ -10,6 +10,8 @@ from pathlib import Path
 from netaudio.daemon.log_file import daemon_log_path, ensure_log_directory
 
 SYSTEMD_UNIT_NAME = "netaudio.service"
+SYSTEM_UNIT_NAME = "brcook-netaudio.service"
+SYSTEM_UNIT_DIRECTORIES = (Path("/etc/systemd/system"), Path("/usr/lib/systemd/system"), Path("/lib/systemd/system"))
 LAUNCHD_LABEL = "com.netaudio.daemon"
 WINDOWS_TASK_NAME = "netaudio-daemon"
 MANAGED_MARKER = "X-NetaudioManaged"
@@ -142,6 +144,23 @@ def is_managed_by_netaudio() -> bool:
     if platform_name() == "launchd":
         return True
     return MANAGED_MARKER in path.read_text()
+
+
+def system_service_installed() -> bool:
+    """Whether the brcook-netaudio system service is installed."""
+    return platform_name() == "systemd" and any(
+        (directory / SYSTEM_UNIT_NAME).exists() for directory in SYSTEM_UNIT_DIRECTORIES
+    )
+
+
+def system_service_active() -> bool:
+    result = subprocess.run(["systemctl", "is-active", "--quiet", SYSTEM_UNIT_NAME], check=False)
+    return result.returncode == 0
+
+
+def system_service_control(action: str) -> bool:
+    """Runs systemctl start, stop or restart on the system service. systemctl asks for authorization itself."""
+    return subprocess.run(["systemctl", action, SYSTEM_UNIT_NAME], check=False).returncode == 0
 
 
 def running_under_systemd() -> bool:

@@ -1,0 +1,33 @@
+[Unit]
+Description=brcook-netaudio: Dante device discovery, control and monitoring
+After=network-online.target
+Wants=network-online.target
+StartLimitBurst=5
+StartLimitIntervalSec=15min
+
+[Service]
+Type=notify
+User=brcook-netaudio
+Group=brcook-netaudio
+ExecStart=/opt/brcook-netaudio/bin/netaudio-daemon
+# Clients use the socket in /run/brcook-netaudio. Remove NETAUDIO_TCP to
+# serve the API on port 4780 too.
+Environment=NETAUDIO_TCP=false
+Environment=NETAUDIO_NO_SSL=1
+ConfigurationDirectory=brcook-netaudio
+StateDirectory=brcook-netaudio
+RuntimeDirectory=brcook-netaudio
+RuntimeDirectoryMode=0750
+UMask=0007
+KillMode=mixed
+Restart=on-failure
+RestartSec=5
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6 AF_NETLINK
+
+[Install]
+WantedBy=multi-user.target

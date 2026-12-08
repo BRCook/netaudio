@@ -63,6 +63,54 @@ def _wait_for_startup(daemon_port, timeout=15):
     return False
 
 
+def _system_socket_ready() -> bool:
+    from netaudio.daemon.client import SYSTEM_SOCKET
+
+    with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as probe:
+        probe.settimeout(0.5)
+        return probe.connect_ex(str(SYSTEM_SOCKET)) == 0
+
+
+def _wait_for_system_socket(ready: bool, timeout=15) -> bool:
+    deadline = time.monotonic() + timeout
+    while time.monotonic() < deadline:
+        if _system_socket_ready() == ready:
+            return True
+        time.sleep(0.25)
+    return False
+
+
+def _system_service(action: str) -> None:
+    """Runs start, stop, restart or status on the brcook-netaudio system service."""
+    unit = service_install.SYSTEM_UNIT_NAME
+    if action == "status":
+        active = service_install.system_service_active()
+        devices = asyncio.run(get_device_summaries_from_daemon()) if active else None
+        count = None if devices is None else len(devices)
+        if structured_output_selected():
+            output_single({"service": unit, "running": active, "device_count": count})
+        elif not active:
+            typer.echo(f"{icon('offline')}{unit} is not running.")
+        elif count is None:
+            typer.echo(f"{unit} is running, but the daemon isn't answering on its socket.")
+        else:
+            typer.echo(f"{icon('online')}{unit} is running. {count} device(s) cached.")
+        if not active or count is None:
+            raise typer.Exit(code=1)
+        return
+
+    if not service_install.system_service_control(action):
+        typer.echo(f"systemctl {action} {unit} failed.", err=True)
+        raise typer.Exit(code=1)
+    if action == "stop":
+        typer.echo(f"{icon('offline')}Stopped {unit}.")
+        return
+    if not _wait_for_system_socket(True):
+        typer.echo(f"{unit} started, but its socket never answered.", err=True)
+        raise typer.Exit(code=1)
+    typer.echo(f"{icon('online')}{'Started' if action == 'start' else 'Restarted'} {unit}.")
+
+
 def _run_foreground(daemon_port, listen=None):
     from netaudio.cli import state
     from netaudio.common.app_config import settings as app_settings
@@ -136,6 +184,9 @@ def start(
     if service_install.running_under_systemd():
         _run_foreground(daemon_port)
         return
+    if service_install.system_service_installed():
+        _system_service("start")
+        return
 
     effective_port = _effective_daemon_port(daemon_port)
     on_configured_port = _uses_configured_port(effective_port)
@@ -187,6 +238,9 @@ def stop(
     ),
 ):
     """Stop the daemon."""
+    if service_install.system_service_installed():
+        _system_service("stop")
+        return
     effective_port = _effective_daemon_port(daemon_port)
     on_configured_port = _uses_configured_port(effective_port)
     _pin_client_port(effective_port)
@@ -217,6 +271,9 @@ def restart(
     ),
 ):
     """Restart the daemon."""
+    if service_install.system_service_installed():
+        _system_service("restart")
+        return
     effective_port = _effective_daemon_port(daemon_port)
     on_configured_port = _uses_configured_port(effective_port)
     _pin_client_port(effective_port)
@@ -286,6 +343,9 @@ def status(
     ),
 ):
     """Show daemon status."""
+    if service_install.system_service_installed():
+        _system_service("status")
+        return
     effective_port = _effective_daemon_port(daemon_port)
     _pin_client_port(effective_port)
 
