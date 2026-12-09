@@ -12,8 +12,14 @@ SERVICE_USER=$PACKAGE
 [ "$1" = configure ] || exit 0
 systemd_running() { [ -d /run/systemd/system ]; }
 
+# Purging removes the user, and keeps the group while other users are in it: a new user joins that group.
 if ! id -u "$SERVICE_USER" >/dev/null 2>&1; then
-    useradd --system --user-group --no-create-home --home-dir /nonexistent --shell /usr/sbin/nologin "$SERVICE_USER"
+    if getent group "$SERVICE_USER" >/dev/null; then
+        group_option="--gid $SERVICE_USER"
+    else
+        group_option=--user-group
+    fi
+    useradd --system $group_option --no-create-home --home-dir /nonexistent --shell /usr/sbin/nologin "$SERVICE_USER"
 fi
 
 # The Python environment, from the wheels in the package: no network, and every file checked against its hash.

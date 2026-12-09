@@ -2,7 +2,6 @@ mod queue;
 mod view;
 
 pub use queue::{EventReceiver, EventSender, event_queue};
-pub(crate) use view::TELEMETRY_FIELDS;
 pub use view::{DeviceView, EventOptions, substantive_record};
 
 use bytes::Bytes;

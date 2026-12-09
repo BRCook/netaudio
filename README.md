@@ -84,7 +84,7 @@ sudo apt install ./brcook-netaudio_<version>_amd64.deb
 sudo usermod -a -G brcook-netaudio $USER
 ```
 
-Removing the package keeps `/etc/brcook-netaudio` and the history in `/var/lib/brcook-netaudio`. Purging removes them and the user.
+Removing the package keeps `/etc/brcook-netaudio` and the history in `/var/lib/brcook-netaudio`. Purging removes them and the user. The group stays while other users are in it, and installing again reuses it.
 
 The package declares `Provides: netaudio-api-2`. A program that needs version 2 of the API depends on that.
 

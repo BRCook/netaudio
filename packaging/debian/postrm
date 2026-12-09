@@ -1,6 +1,7 @@
 #!/bin/sh
 # After brcook-netaudio is removed. Removing keeps the config (/etc/brcook-netaudio) and the history
-# (/var/lib/brcook-netaudio); purging removes those too, and the brcook-netaudio user.
+# (/var/lib/brcook-netaudio). Purging removes those too, and the brcook-netaudio user. userdel keeps the group
+# while other users, such as Virgil's, are in it.
 set -e
 
 PACKAGE=brcook-netaudio

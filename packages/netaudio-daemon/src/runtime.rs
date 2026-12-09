@@ -6,7 +6,7 @@ use crate::network::NetworkMonitor;
 use crate::preferences::Preferences;
 use crate::state::ReadModel;
 use crate::transport::{Listener, ListenerOptions, TlsIdentity, generated};
-use anyhow::{Context, Result, bail, ensure};
+use anyhow::{Context, Result, ensure};
 use axum::extract::{Extension, State};
 use axum::middleware;
 use axum::routing::{get, post};
@@ -441,7 +441,7 @@ pub async fn run(
             lifetime.clone(),
         ));
         #[cfg(not(unix))]
-        bail!("D-Bus publication is unavailable on this platform");
+        anyhow::bail!("D-Bus publication is unavailable on this platform");
     }
     tasks.spawn(
         Arc::clone(&managed).monitor_signals(Arc::clone(&devices.metering), lifetime.clone()),
