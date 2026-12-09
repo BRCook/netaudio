@@ -35,6 +35,7 @@ pub struct RuntimeOptions {
     pub interface: Option<String>,
     pub capture: bool,
     pub dissect: bool,
+    pub updates: Arc<crate::updates::Updates>,
 }
 
 struct ServerState {
@@ -126,6 +127,7 @@ pub async fn run(
                 },
                 plain,
                 socket,
+                Arc::clone(&options.updates),
                 cancellation,
             )
             .await;
@@ -278,6 +280,7 @@ pub async fn run(
         "hostname": hostname::get()?.to_str().context("hostname is not UTF-8")?.trim_end_matches(".local"),
         "product": "netaudio",
         "version": env!("CARGO_PKG_VERSION"),
+        "release": crate::updates::RELEASE,
         "implementation": "rust",
         "build_id": env!("NETAUDIO_BUILD_ID"),
         "public_api": crate::http::versioning::descriptor(),
@@ -337,6 +340,7 @@ pub async fn run(
         ))
         .merge(crate::http::settings::router(monitoring_settings))
         .merge(crate::interface::router(interface_control))
+        .merge(crate::updates::router(Arc::clone(&options.updates)))
         .merge(crate::http::external_flows::router(
             Arc::clone(&model),
             sap.diagnostics(),
@@ -574,8 +578,9 @@ pub async fn run(
     outcome
 }
 
-/// Serves the interface setting, the server information and shutdown while
-/// the Dante interface has no IPv4 address. Other requests get HTTP 503.
+/// Serves the interface setting, the update check, the server information
+/// and shutdown while the Dante interface has no IPv4 address. Other requests
+/// get HTTP 503.
 /// Returns `Exit::Restart` once the interface has an address, or when the
 /// interface setting changes.
 async fn wait_for_address(
@@ -583,6 +588,7 @@ async fn wait_for_address(
     control: crate::interface::Control,
     plain: Option<SocketAddr>,
     socket: Option<PathBuf>,
+    updates: Arc<crate::updates::Updates>,
     cancellation: CancellationToken,
 ) -> Result<Exit> {
     let name = control.choice.name.clone().unwrap_or_default();
@@ -593,6 +599,7 @@ async fn wait_for_address(
         "hostname": hostname::get()?.to_str().context("hostname is not UTF-8")?.trim_end_matches(".local"),
         "product": "netaudio",
         "version": env!("CARGO_PKG_VERSION"),
+        "release": crate::updates::RELEASE,
         "implementation": "rust",
         "build_id": env!("NETAUDIO_BUILD_ID"),
         "public_api": crate::http::versioning::descriptor(),
@@ -607,6 +614,7 @@ async fn wait_for_address(
     );
     let message = format!("netaudio is waiting for an IPv4 address on {name}");
     let router = crate::interface::router(Arc::new(control))
+        .merge(crate::updates::router(updates))
         .merge(
             Router::new()
                 .route("/server-info", get(server_info))

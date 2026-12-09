@@ -47,6 +47,7 @@ This particular fork is designed to be packaged with other software, and thus is
 | Remove the iOS and iPadOS app packaging | Repository |
 | Build faster for testing with `NETAUDIO_BUILD_PROFILE=quick` | Packaging |
 | Add the `brcook-netaudio` Debian package for Debian 13 (amd64 and arm64), attached to each release with `SHA256SUMS` | Packaging |
+| Check GitHub once a day for a newer release (`GET /updates`), and install it with `netaudio upgrade` | Daemon, CLI and API |
 
 The flow changes apply only to devices advertising protocol 0x280C, and the PTPv2 setting is only offered where the device's clock status reports support for it. Other devices behave as they do upstream.
 
@@ -89,6 +90,19 @@ Removing the package keeps `/etc/brcook-netaudio` and the history in `/var/lib/b
 The package declares `Provides: netaudio-api-2`. A program that needs version 2 of the API depends on that.
 
 To build the package, run `packaging/build.sh <version> <wheel> [output folder]` as root on Debian 13, on the architecture being built.
+
+#### Upgrading
+
+The daemon asks GitHub for netaudio's latest release a minute after starting, then once a day. `netaudio daemon status` and `GET /updates` say when a newer one is available. To install it:
+
+```bash
+sudo brcook-netaudio upgrade          # asks before installing
+brcook-netaudio upgrade --check       # only says whether there's a newer release
+```
+
+`upgrade` downloads the package for this machine's architecture and `SHA256SUMS` from the GitHub release, checks the package against it, and installs it with apt. The service restarts, and programs using it lose contact with Dante devices for a few seconds. Audio keeps playing.
+
+To turn the daily check off, set `check_updates = false` under `[daemon]`, or `NETAUDIO_CHECK_UPDATES=false`.
 
 ## Quick start
 
@@ -228,7 +242,7 @@ netaudio daemon interface --clear    # go back to the config file's interface
 
 A change restarts the daemon's services in the same process, which takes a few seconds. The API offers the same at `GET` and `PUT /dante-interface`. `--interface` and `NETAUDIO_INTERFACE` override both, and the daemon then refuses changes through the API.
 
-If the interface has no IPv4 address, the daemon starts anyway and waits for one. Until then, it answers `/server-info`, `/dante-interface` and `/shutdown`, and returns HTTP 503 for everything else. When the interface's address changes, the daemon's services restart on the new address.
+If the interface has no IPv4 address, the daemon starts anyway and waits for one. Until then, it answers `/server-info`, `/dante-interface`, `/updates` and `/shutdown`, and returns HTTP 503 for everything else. When the interface's address changes, the daemon's services restart on the new address.
 
 For a Dante Domain Manager network, `netaudio ddm login --default` guides you through connecting to a server and choosing a domain.
 

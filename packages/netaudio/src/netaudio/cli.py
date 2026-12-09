@@ -285,6 +285,7 @@ from netaudio.commands import (
     shure,
     status,
     subscription,
+    upgrade,
     virtual,
 )
 from netaudio.commands.capture.cli import app as capture_app
@@ -328,6 +329,7 @@ app.add_typer(report.app, name="report")
 app.add_typer(shure.app, name="shure")
 app.command("status")(status.status)
 app.add_typer(subscription.app, name="subscription")
+app.command("upgrade")(upgrade.upgrade)
 app.add_typer(virtual.app, name="virtual")
 
 

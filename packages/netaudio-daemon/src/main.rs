@@ -2,8 +2,10 @@ use anyhow::{Context, Result};
 use clap::Parser;
 use netaudio_daemon::configuration::Configuration;
 use netaudio_daemon::runtime::{self, Exit, RuntimeOptions};
+use netaudio_daemon::updates::Updates;
 use std::net::IpAddr;
 use std::path::PathBuf;
+use std::sync::Arc;
 use tokio_util::sync::CancellationToken;
 use tracing_subscriber::prelude::*;
 
@@ -50,6 +52,12 @@ fn main() -> Result<()> {
 
 async fn run(arguments: Arguments) -> Result<()> {
     let cancellation = CancellationToken::new();
+    // The update check outlives restarts of the daemon's services.
+    let updates = Updates::new(
+        Configuration::load(arguments.config.as_deref(), arguments.profile.as_deref())?
+            .check_updates_enabled()?,
+    );
+    tokio::spawn(Arc::clone(&updates).watch(cancellation.clone()));
     let options = RuntimeOptions {
         port: arguments.port,
         listen: arguments.listen,
@@ -57,6 +65,7 @@ async fn run(arguments: Arguments) -> Result<()> {
         interface: arguments.interface,
         capture: arguments.capture,
         dissect: arguments.dissect,
+        updates,
     };
     let shutdown = shutdown_signal();
     tokio::pin!(shutdown);

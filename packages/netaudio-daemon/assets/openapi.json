@@ -73,6 +73,32 @@
     }
   ],
   "paths": {
+    "/updates": {
+      "get": {
+        "operationId": "getUpdates",
+        "summary": "Read the update check",
+        "description": "Whether a newer netaudio release is available. The daemon asks GitHub a minute after starting and then once a day, unless check_updates under [daemon] or NETAUDIO_CHECK_UPDATES turns it off. Nothing is installed: netaudio upgrade does that. A machine without internet access reports the last error, and the daemon tries again the next day.",
+        "tags": [
+          "Service"
+        ],
+        "security": [],
+        "responses": {
+          "200": {
+            "description": "The last check's result.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UpdateCheck"
+                }
+              }
+            }
+          },
+          "500": {
+            "$ref": "#/components/responses/Error500"
+          }
+        }
+      }
+    },
     "/dante-interface": {
       "get": {
         "operationId": "getDanteInterface",
@@ -8133,6 +8159,61 @@
   },
   "components": {
     "schemas": {
+      "UpdateCheck": {
+        "type": "object",
+        "properties": {
+          "enabled": {
+            "type": "boolean",
+            "description": "Whether the daemon checks for updates."
+          },
+          "running": {
+            "type": "string",
+            "description": "The netaudio release this daemon belongs to, such as 3.0.0, or unknown for a development build."
+          },
+          "latest": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The latest release on GitHub, from the last check that reached it. null before one has."
+          },
+          "url": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The latest release's notes on GitHub."
+          },
+          "available": {
+            "type": "boolean",
+            "description": "true when latest is newer than running."
+          },
+          "checked": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "When the daemon last checked, whether or not it reached GitHub."
+          },
+          "error": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Why the last check failed, or null when it succeeded."
+          }
+        },
+        "required": [
+          "enabled",
+          "running",
+          "latest",
+          "url",
+          "available",
+          "checked",
+          "error"
+        ]
+      },
       "DanteInterface": {
         "type": "object",
         "properties": {
@@ -9949,6 +10030,10 @@
           "version": {
             "type": "string"
           },
+          "release": {
+            "type": "string",
+            "description": "The netaudio release this daemon belongs to, such as 3.0.0, or unknown for a development build. version is the daemon's own version."
+          },
           "started_at": {
             "type": "string",
             "format": "date-time"
@@ -9967,7 +10052,7 @@
           "state": {
             "type": "string",
             "const": "waiting_for_address",
-            "description": "Present only while the Dante interface has no IPv4 address. Until it has one, the daemon answers /server-info, /dante-interface and /shutdown, and returns HTTP 503 for everything else."
+            "description": "Present only while the Dante interface has no IPv4 address. Until it has one, the daemon answers /server-info, /dante-interface, /updates and /shutdown, and returns HTTP 503 for everything else."
           }
         },
         "required": [

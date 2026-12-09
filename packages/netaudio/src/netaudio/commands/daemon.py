@@ -20,6 +20,7 @@ from netaudio.daemon.client import (
     forget_devices_on_daemon,
     get_dante_interface_from_daemon,
     get_device_summaries_from_daemon,
+    get_updates_from_daemon,
     set_dante_interface_on_daemon,
     shutdown_daemon,
 )
@@ -87,14 +88,20 @@ def _system_service(action: str) -> None:
         active = service_install.system_service_active()
         devices = asyncio.run(get_device_summaries_from_daemon()) if active else None
         count = None if devices is None else len(devices)
+        updates = asyncio.run(get_updates_from_daemon()) if count is not None else None
         if structured_output_selected():
-            output_single({"service": unit, "running": active, "device_count": count})
+            output_single({"service": unit, "running": active, "device_count": count, "updates": updates})
         elif not active:
             typer.echo(f"{icon('offline')}{unit} is not running.")
         elif count is None:
             typer.echo(f"{unit} is running, but the daemon isn't answering on its socket.")
         else:
             typer.echo(f"{icon('online')}{unit} is running. {count} device(s) cached.")
+            if updates and updates.get("available"):
+                typer.echo(
+                    f"netaudio {updates.get('latest')} is available (this is {updates.get('running')}). "
+                    f"Install it with: sudo {service_install.SYSTEM_UNIT_NAME.removesuffix('.service')} upgrade"
+                )
         if not active or count is None:
             raise typer.Exit(code=1)
         return

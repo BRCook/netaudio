@@ -20,6 +20,12 @@ fn main() -> Result<()> {
     let workspace =
         PathBuf::from(env::var_os("CARGO_MANIFEST_DIR").context("missing crate directory")?)
             .join("../..");
+    let project = workspace.join("pyproject.toml");
+    println!("cargo:rerun-if-changed={}", project.display());
+    println!(
+        "cargo:rustc-env=NETAUDIO_RELEASE_VERSION={}",
+        release_version(&project)
+    );
     let mut source_digest = Sha256::new();
     for path in [
         "Cargo.toml",
@@ -157,4 +163,28 @@ fn collect(root: &Path, directory: &Path, files: &mut BTreeMap<String, Vec<u8>>)
     }
 
     Ok(())
+}
+
+/// The netaudio release, from `version` under `[project]` in `pyproject.toml`,
+/// or "unknown" without one.
+fn release_version(project: &Path) -> String {
+    let Ok(text) = fs::read_to_string(project) else {
+        return "unknown".to_owned();
+    };
+    let mut in_project = false;
+    for line in text.lines() {
+        let line = line.trim();
+        if line.starts_with('[') {
+            in_project = line == "[project]";
+        } else if in_project
+            && let Some(value) = line.strip_prefix("version")
+            && let Some(value) = value.trim_start().strip_prefix('=')
+        {
+            let value = value.trim().trim_matches('"');
+            if !value.is_empty() && value.chars().all(|c| c.is_ascii_alphanumeric() || c == '.') {
+                return value.to_owned();
+            }
+        }
+    }
+    "unknown".to_owned()
 }

@@ -9,3 +9,7 @@
 # interface. Clients can change it with PUT /dante-interface, which takes
 # precedence over this.
 # interface = "enp1s0.20"
+
+# netaudio asks GitHub for its latest release once a day. Set this to false
+# on a machine that shouldn't.
+# check_updates = true

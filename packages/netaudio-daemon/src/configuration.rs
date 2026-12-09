@@ -192,6 +192,25 @@ impl Configuration {
         }
     }
 
+    /// Whether the daemon checks GitHub for a newer netaudio once a day.
+    /// `NETAUDIO_CHECK_UPDATES` overrides `check_updates` under `[daemon]`.
+    /// On by default.
+    pub fn check_updates_enabled(&self) -> Result<bool> {
+        if let Some(value) = env::var_os("NETAUDIO_CHECK_UPDATES").filter(|value| !value.is_empty())
+        {
+            return match value.to_string_lossy().to_ascii_lowercase().as_str() {
+                "1" | "true" | "yes" => Ok(true),
+                "0" | "false" | "no" => Ok(false),
+                _ => bail!("NETAUDIO_CHECK_UPDATES must be true or false"),
+            };
+        }
+        match self.daemon.get("check_updates") {
+            None => Ok(true),
+            Some(Value::Boolean(value)) => Ok(*value),
+            Some(_) => bail!("[daemon] check_updates must be true or false"),
+        }
+    }
+
     pub fn tls(&self) -> Result<Option<TlsSettings>> {
         let mut settings = self.daemon.clone();
 

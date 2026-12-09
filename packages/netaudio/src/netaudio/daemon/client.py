@@ -223,6 +223,11 @@ async def set_dante_interface_on_daemon(name: str | None) -> tuple[int | None, d
     return status, data if isinstance(data, dict) else None
 
 
+async def get_updates_from_daemon() -> dict | None:
+    status, data = await _daemon_request("GET", "/updates")
+    return data if status == 200 and isinstance(data, dict) else None
+
+
 async def clear_event_journal_on_daemon() -> tuple[int | None, dict | None]:
     status, data = await _daemon_request("DELETE", "/event-journal")
     return status, data if isinstance(data, dict) else None
