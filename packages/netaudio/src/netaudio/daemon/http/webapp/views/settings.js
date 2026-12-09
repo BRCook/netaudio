@@ -20,6 +20,7 @@ function SettingsView() {
   }, []);
   const changed = settings && Number(port) !== settings.monitoring_port;
   return html`<div class="flex flex-col gap-6 w-full max-w-lg">
+    <${UpdateNotice} />
     <${Panel} title=${t("Appearance")}>
       <div>
         <div class="join" role="group" aria-label=${t("Appearance")}>
@@ -64,6 +65,23 @@ function SettingsView() {
       ${error ? html`<div class="alert alert-error mt-3" role="alert">${t(error)}</div>` : null}
     <//>
     <${LevelHistorySetting} settings=${settings} /></div>`;
+}
+
+// Shown while the daemon's daily check has found a newer release. Nothing shows when the check is off, hasn't
+// found one, or the daemon doesn't offer /updates.
+function UpdateNotice() {
+  const [updates, setUpdates] = useState(null);
+  useEffect(() => {
+    let active = true;
+    api.getUpdates().then((result) => { if (active) setUpdates(result); }).catch(() => {});
+    return () => { active = false; };
+  }, []);
+  if (!updates || !updates.available) return null;
+  return html`<div class="alert alert-info flex flex-col items-start gap-2" role="status">
+    <p>${t("netaudio {latest} is available. This is {running}.", { latest: updates.latest, running: updates.running })}
+      ${updates.url ? html` <a class="link" href=${updates.url} target="_blank" rel="noopener noreferrer">${t("Release notes")}</a>` : null}</p>
+    <p>${t("Install it with:")} <code>sudo brcook-netaudio upgrade</code></p>
+  </div>`;
 }
 
 // After a change, the daemon restarts its services on the new interface. The page asks for the setting again

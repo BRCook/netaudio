@@ -93,7 +93,7 @@ To build the package, run `packaging/build.sh <version> <wheel> [output folder]`
 
 #### Upgrading
 
-The daemon asks GitHub for netaudio's latest release a minute after starting, then once a day. `netaudio daemon status` and `GET /updates` say when a newer one is available. To install it:
+The daemon asks GitHub for netaudio's latest release a minute after starting, then once a day. The web UI's Settings, `netaudio daemon status` and `GET /updates` say when a newer one is available. To install it:
 
 ```bash
 sudo brcook-netaudio upgrade          # asks before installing

@@ -143,6 +143,7 @@ export const api = {
   setMonitoringPort: (port) => post("/settings/monitoring", { port }),
   setLevelHistory: (enabled) => post("/settings/level-history", { enabled }),
   getDanteInterface: () => get("/dante-interface"),
+  getUpdates: () => get("/updates"),
   setDanteInterface: (name) => put("/dante-interface", { name }),
   loginDdm: (body) => post("/ddm/login", body),
   logoutDdm: (server) => post("/ddm/logout", { server }),

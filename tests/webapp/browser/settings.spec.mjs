@@ -68,6 +68,35 @@ test("the Dante interface setting saves a choice and shows the daemon's state af
   expect(writes).toEqual([{ name: "enp1s0.20" }]);
 });
 
+test("Settings shows a newer release from the daemon's update check", async ({ page }) => {
+  await page.route("**/*", async (route) => {
+    const request = route.request();
+    const url = new URL(request.url());
+    if (url.hostname !== "netaudio.test") return route.abort();
+    const json = (value) => route.fulfill({ contentType: "application/json", body: JSON.stringify(value) });
+    if (url.pathname === "/events") return route.fulfill({ contentType: "text/event-stream", body: 'data: {"event":"snapshot","devices":{}}\n\n' });
+    if (url.pathname === "/settings" && request.headers().accept === "application/json") return json({ monitoring_port: 8762, active_monitoring_port: 8762 });
+    if (url.pathname === "/dante-interface") return json(danteInterface);
+    if (url.pathname === "/updates") {
+      return json({
+        enabled: true,
+        running: "3.0.0",
+        latest: "3.1.0",
+        url: "https://github.com/BRCook/netaudio/releases/tag/v3.1.0",
+        available: true,
+        checked: "2026-12-09T14:02:11Z",
+        error: null,
+      });
+    }
+    return serveWebapp(route, url.pathname === "/settings" ? "index.html" : url.pathname.slice(1));
+  });
+  await page.goto("http://netaudio.test/settings");
+  const notice = page.getByRole("status").filter({ hasText: "netaudio 3.1.0 is available" });
+  await expect(notice).toContainText("This is 3.0.0.");
+  await expect(notice.getByRole("link", { name: "Release notes" })).toHaveAttribute("href", "https://github.com/BRCook/netaudio/releases/tag/v3.1.0");
+  await expect(notice).toContainText("sudo brcook-netaudio upgrade");
+});
+
 test("the Dante interface setting is read-only when the --interface option sets it", async ({ page }) => {
   await page.route("**/*", async (route) => {
     const request = route.request();
