@@ -1,0 +1,12 @@
+#!/bin/sh
+# Before brcook-netaudio is removed: stop the service. (Not when upgrading: then postinst restarts it.)
+set -e
+
+case "$1" in
+    remove|deconfigure)
+        if [ -d /run/systemd/system ]; then
+            systemctl disable --now brcook-netaudio.service >/dev/null 2>&1 || true
+        fi
+        ;;
+esac
+exit 0

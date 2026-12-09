@@ -112,8 +112,43 @@ jobs:
           name: wheel-${{ matrix.artifact }}
           path: dist/*.whl
 
-  release:
+  # The brcook-netaudio Debian package, built in Debian 13 from this release's wheel. See packaging/build.sh.
+  build-deb:
     needs: build-wheel
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: ubuntu-24.04
+            wheel: linux-x86_64
+            architecture: amd64
+          - runner: ubuntu-24.04-arm
+            wheel: linux-aarch64
+            architecture: arm64
+    timeout-minutes: 30
+    runs-on: ${{ matrix.runner }}
+    container: debian:trixie
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/download-artifact@v8
+        with:
+          name: wheel-${{ matrix.wheel }}
+          path: wheel
+      - shell: bash
+        run: |
+          apt-get update -qq
+          apt-get install -qq --no-install-recommends python3 python3-venv ca-certificates >/dev/null
+          wheel=(wheel/netaudio-*.whl)
+          test "${#wheel[@]}" -eq 1
+          packaging/build.sh "${GITHUB_REF_NAME#v}" "${wheel[0]}" dist
+          test "$(dpkg --print-architecture)" = "${{ matrix.architecture }}"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: deb-${{ matrix.architecture }}
+          path: dist/*.deb
+
+  release:
+    needs: [build-wheel, build-deb]
     timeout-minutes: 30
     runs-on: ubuntu-latest
     permissions:
@@ -124,7 +159,18 @@ jobs:
           pattern: wheel-*
           path: dist
           merge-multiple: true
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: deb-*
+          path: dist
+          merge-multiple: true
+      - shell: bash
+        working-directory: dist
+        run: sha256sum *.whl *.deb > SHA256SUMS
       - uses: softprops/action-gh-release@v3
         with:
-          files: dist/*.whl
+          files: |
+            dist/*.whl
+            dist/*.deb
+            dist/SHA256SUMS
           generate_release_notes: true

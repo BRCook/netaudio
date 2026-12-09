@@ -1,0 +1,24 @@
+#!/bin/sh
+# After brcook-netaudio is removed. Removing keeps the config (/etc/brcook-netaudio) and the history
+# (/var/lib/brcook-netaudio); purging removes those too, and the brcook-netaudio user.
+set -e
+
+PACKAGE=brcook-netaudio
+PREFIX=/opt/$PACKAGE
+
+case "$1" in
+    remove|purge)
+        # The venv and the daemon's link were made when installing: dpkg doesn't know their files.
+        rm -rf "$PREFIX/venv" "$PREFIX/bin"
+        rmdir "$PREFIX" 2>/dev/null || true
+        if [ -d /run/systemd/system ]; then
+            systemctl daemon-reload || true
+        fi
+        ;;
+esac
+
+if [ "$1" = purge ]; then
+    rm -rf "/etc/$PACKAGE" "/var/lib/$PACKAGE"
+    userdel "$PACKAGE" 2>/dev/null || true
+fi
+exit 0

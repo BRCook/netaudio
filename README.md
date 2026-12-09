@@ -46,6 +46,7 @@ This particular fork is designed to be packaged with other software, and thus is
 | Turn writing signal level history to disk on or off, off by default (Settings → Signal history; `level_history` sets the default) | Web UI and daemon |
 | Remove the iOS and iPadOS app packaging | Repository |
 | Build faster for testing with `NETAUDIO_BUILD_PROFILE=quick` | Packaging |
+| Add the `brcook-netaudio` Debian package for Debian 13 (amd64 and arm64), attached to each release with `SHA256SUMS` | Packaging |
 
 The flow changes apply only to devices advertising protocol 0x280C, and the PTPv2 setting is only offered where the device's clock status reports support for it. Other devices behave as they do upstream.
 
@@ -63,6 +64,31 @@ uv tool install ".[redis]"
 ```
 
 Release builds take several minutes, which keeps the daemon small. For testing, `NETAUDIO_BUILD_PROFILE=quick` builds faster, and the daemon is larger and slower.
+
+### Debian package
+
+Each release also attaches `brcook-netaudio_<version>_amd64.deb` and `_arm64.deb`, for Debian 13. The package runs netaudio as the shared system service, `brcook-netaudio`, which Virgil, Headhunter and other programs reach through `/run/brcook-netaudio/api.sock`. It installs:
+
+| Path | Contents |
+|---|---|
+| `/opt/brcook-netaudio` | netaudio's wheels, and the venv built from them when installing |
+| `/opt/brcook-netaudio/bin/netaudio-daemon` | The daemon the service runs |
+| `/usr/bin/brcook-netaudio` | The CLI. `/usr/bin/netaudio` is left free for upstream netaudio. |
+| `/usr/lib/systemd/system/brcook-netaudio.service` | The unit |
+| `/etc/brcook-netaudio/config.toml` | The settings |
+
+Installing creates the `brcook-netaudio` user and group, then enables and starts the service. The service receives meters on port 8762, and a netaudio bundled with another program keeps 8752. To use the socket, join the group:
+
+```bash
+sudo apt install ./brcook-netaudio_<version>_amd64.deb
+sudo usermod -a -G brcook-netaudio $USER
+```
+
+Removing the package keeps `/etc/brcook-netaudio` and the history in `/var/lib/brcook-netaudio`. Purging removes them and the user.
+
+The package declares `Provides: netaudio-api-2`. A program that needs version 2 of the API depends on that.
+
+To build the package, run `packaging/build.sh <version> <wheel> [output folder]` as root on Debian 13, on the architecture being built.
 
 ## Quick start
 
@@ -215,7 +241,7 @@ For a Dante Domain Manager network, `netaudio ddm login --default` guides you th
 | `event_journal.sqlite`, `level_history.sqlite`, `shure_devices.json`, `packet_capture.sqlite` | `~/.local/share/netaudio` | `$STATE_DIRECTORY` |
 | `api.sock` | `$XDG_RUNTIME_DIR/brcook-netaudio` | `$RUNTIME_DIRECTORY`, such as `/run/brcook-netaudio` |
 
-`systemd/brcook-netaudio.service` is the unit for the system service. It runs the daemon as user `brcook-netaudio`, with the TCP port off. With it installed, `netaudio daemon start`, `stop`, `restart` and `status` control the system service.
+`systemd/brcook-netaudio.service` is the unit for the system service. It runs the daemon as user `brcook-netaudio`, with the TCP port off and meters on port 8762. With it installed, `netaudio daemon start`, `stop`, `restart` and `status` control the system service.
 
 systemd sets `CONFIGURATION_DIRECTORY`, `STATE_DIRECTORY` and `RUNTIME_DIRECTORY` from the unit's `ConfigurationDirectory=`, `StateDirectory=` and `RuntimeDirectory=`. Paths set in `config.toml` take precedence.
 

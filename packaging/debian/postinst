@@ -1,0 +1,59 @@
+#!/bin/sh
+# Install or upgrade brcook-netaudio: build the venv from the package's wheels, link the daemon to a fixed
+# path, and start or restart the service.
+set -e
+
+PACKAGE=brcook-netaudio
+PREFIX=/opt/$PACKAGE
+VENV=$PREFIX/venv
+WHEELS=$PREFIX/wheels
+SERVICE_USER=$PACKAGE
+
+[ "$1" = configure ] || exit 0
+systemd_running() { [ -d /run/systemd/system ]; }
+
+if ! id -u "$SERVICE_USER" >/dev/null 2>&1; then
+    useradd --system --user-group --no-create-home --home-dir /nonexistent --shell /usr/sbin/nologin "$SERVICE_USER"
+fi
+
+# The Python environment, from the wheels in the package: no network, and every file checked against its hash.
+# It's only rebuilt when the dependencies (or Python) change; otherwise only netaudio itself is reinstalled.
+stamp="$(sha256sum "$PREFIX/requirements.lock" | cut -d' ' -f1) $(python3 --version)"
+if [ -x "$VENV/bin/python" ] && [ "$(cat "$VENV/.requirements.sha256" 2>/dev/null)" = "$stamp" ]; then
+    echo "Updating netaudio in $VENV"
+else
+    echo "Installing netaudio and its dependencies into $VENV"
+    python3 -m venv --clear "$VENV"
+    "$VENV/bin/pip" install --quiet --no-index --find-links "$WHEELS" --no-deps --require-hashes \
+        -r "$PREFIX/requirements.lock"
+    echo "$stamp" > "$VENV/.requirements.sha256"
+fi
+"$VENV/bin/pip" install --quiet --no-index --find-links "$WHEELS" --no-deps --require-hashes --force-reinstall \
+    -r "$PREFIX/netaudio.lock"
+
+# The service runs the daemon from a fixed path, without Python. The wheel keeps it inside the venv's
+# site-packages, whose path names Python's version.
+daemon=$("$VENV/bin/python" -c 'import netaudio, os; print(os.path.join(os.path.dirname(netaudio.__file__), "bin", "netaudio-daemon"))')
+[ -x "$daemon" ] || { echo "netaudio's wheel has no daemon at $daemon" >&2; exit 1; }
+install -d -m 755 "$PREFIX/bin"
+ln -sfn "$daemon" "$PREFIX/bin/netaudio-daemon"
+
+if systemd_running; then
+    systemctl daemon-reload
+    systemctl enable "$PACKAGE.service" >/dev/null 2>&1
+    systemctl restart "$PACKAGE.service"
+fi
+
+cat << MESSAGE
+
+brcook-netaudio is running. Programs reach it through /run/$PACKAGE/api.sock: add their users, and
+yours, to the $PACKAGE group:
+
+  sudo usermod -a -G $PACKAGE <user>
+
+To choose the interface that faces the Dante devices:
+
+  $PACKAGE daemon interface <name>
+
+MESSAGE
+exit 0

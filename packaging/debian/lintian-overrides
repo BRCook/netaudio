@@ -1,0 +1,6 @@
+# netaudio lives in /opt/brcook-netaudio, beside the venv it builds when installing.
+brcook-netaudio: dir-or-file-in-opt [opt/*]
+# Deliberate: installing enables and starts the service, and upgrading restarts it.
+brcook-netaudio: maintainer-script-calls-systemctl *
+# brcook-netaudio --help says how to use it.
+brcook-netaudio: no-manual-page [usr/bin/*]

@@ -14,6 +14,9 @@ ExecStart=/opt/brcook-netaudio/bin/netaudio-daemon
 # serve the API on port 4780 too.
 Environment=NETAUDIO_TCP=false
 Environment=NETAUDIO_NO_SSL=1
+# Meters arrive on 8762, so a netaudio bundled with another program can keep 8752.
+# The monitoring port setting in the web UI or the API takes precedence.
+Environment=NETAUDIO_METERING_PORT=8762
 ConfigurationDirectory=brcook-netaudio
 StateDirectory=brcook-netaudio
 StateDirectoryMode=0750

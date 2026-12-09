@@ -1,0 +1,14 @@
+Package: brcook-netaudio
+Version: @VERSION@
+Architecture: @ARCH@
+Maintainer: Benjamin Cook <BRCook@users.noreply.github.com>
+Installed-Size: @SIZE@
+Section: net
+Priority: optional
+Depends: python3 (>= 3.13), python3 (<< 3.14), python3-venv
+Provides: netaudio-api-2
+Homepage: https://github.com/BRCook/netaudio
+Description: Shared Dante device discovery, control and monitoring
+ brcook-netaudio runs one netaudio daemon per machine, which other programs,
+ such as Virgil and Headhunter, reach over a Unix socket in
+ /run/brcook-netaudio. Its users join the brcook-netaudio group.
