@@ -91,6 +91,14 @@ The package declares `Provides: netaudio-api-2`. A program that needs version 2 
 
 To build the package, run `packaging/build.sh <version> <wheel> [output folder]` as root on Debian 13, on the architecture being built.
 
+The release workflow builds the wheels and both packages when a version is tagged. To build them from a branch without releasing anything, run the workflow by hand (Actions, "release", "Run workflow") on that branch. The files are kept with the run, as `brcook-netaudio-wheel-*` and `brcook-netaudio-deb-*` downloads.
+
+GitHub signs a statement that each released file was built by the release workflow. To check a download:
+
+```bash
+gh attestation verify brcook-netaudio_<version>_amd64.deb --repo BRCook/netaudio
+```
+
 #### Upgrading
 
 The daemon asks GitHub for netaudio's latest release a minute after starting, then once a day. The web UI's Settings, `netaudio daemon status` and `GET /updates` say when a newer one is available. To install it:

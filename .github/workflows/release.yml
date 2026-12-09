@@ -1,3 +1,7 @@
+# Builds netaudio's wheels and brcook-netaudio's .deb files for amd64 and arm64, and publishes them as a GitHub
+# release, when a version is tagged (v3.0.0, say: the tag must match pyproject.toml's version). Run it by hand
+# (Actions, "release", "Run workflow", on any branch) to build test files from that branch, at pyproject.toml's
+# version. They're kept with the run to download, and nothing is released.
 name: release
 
 on:
@@ -5,6 +9,9 @@ on:
     tags:
       - "v*"
   workflow_dispatch:
+
+permissions:
+  contents: read
 
 concurrency:
   group: release-${{ github.ref }}
@@ -15,25 +22,23 @@ jobs:
     timeout-minutes: 30
     runs-on: ubuntu-latest
     steps:
-      - name: Require an explicit release tag
-        shell: bash
-        run: |
-          case "$GITHUB_REF" in
-            refs/tags/v*) ;;
-            *) echo "Select a version tag when dispatching a release." >&2; exit 1 ;;
-          esac
       - uses: actions/checkout@v6
       - uses: astral-sh/setup-uv@v7
       - run: uv lock --check
       - run: uv run --isolated --python 3.10 --no-project python -m compileall -q packages/netaudio/src/netaudio
       - run: uv run ruff check .
-      - run: |
-          tag="${GITHUB_REF_NAME#v}"
+      - shell: bash
+        run: |
           version="$(python3 -c 'import tomllib; print(tomllib.load(open("pyproject.toml", "rb"))["project"]["version"])')"
-          if [ "$tag" != "$version" ]; then
-            echo "tag v$tag does not match pyproject.toml version $version" >&2
-            exit 1
-          fi
+          case "$GITHUB_REF" in
+            refs/tags/v*)
+              if [ "${GITHUB_REF_NAME#v}" != "$version" ]; then
+                echo "tag $GITHUB_REF_NAME does not match pyproject.toml version $version" >&2
+                exit 1
+              fi
+              ;;
+            *) echo "Test build of $version from $GITHUB_REF_NAME. Nothing is released." ;;
+          esac
 
   build-wheel:
     needs: check-version
@@ -53,6 +58,11 @@ jobs:
             artifact: linux-aarch64
     timeout-minutes: 60
     runs-on: ${{ matrix.runner }}
+    # id-token and attestations: to sign a statement of where each file came from.
+    permissions:
+      contents: read
+      id-token: write
+      attestations: write
     steps:
       - uses: actions/checkout@v6
       - uses: dtolnay/rust-toolchain@stable
@@ -107,10 +117,17 @@ jobs:
           wheel=(dist/*.whl)
           uv run --isolated --no-project --python 3.10 --with "${wheel[0]}" \
             python -c "from netaudio import core; core.require(); assert len(core.build_command({'command': 'reboot', 'host_mac': '001122334455'})) > 0"
+      # GitHub signs a statement that these exact files were built by this workflow, from this commit, which anyone
+      # can check: gh attestation verify <file> --repo BRCook/netaudio. Only for a release.
+      - if: startsWith(github.ref, 'refs/tags/v')
+        uses: actions/attest-build-provenance@v4
+        with:
+          subject-path: dist/*.whl
       - uses: actions/upload-artifact@v7
         with:
-          name: wheel-${{ matrix.artifact }}
+          name: brcook-netaudio-wheel-${{ matrix.artifact }}
           path: dist/*.whl
+          if-no-files-found: error
 
   # The brcook-netaudio Debian package, built in Debian 13 from this release's wheel. See packaging/build.sh.
   build-deb:
@@ -128,11 +145,15 @@ jobs:
     timeout-minutes: 30
     runs-on: ${{ matrix.runner }}
     container: debian:trixie
+    permissions:
+      contents: read
+      id-token: write
+      attestations: write
     steps:
       - uses: actions/checkout@v6
       - uses: actions/download-artifact@v8
         with:
-          name: wheel-${{ matrix.wheel }}
+          name: brcook-netaudio-wheel-${{ matrix.wheel }}
           path: wheel
       - shell: bash
         run: |
@@ -140,15 +161,22 @@ jobs:
           apt-get install -qq --no-install-recommends python3 python3-venv ca-certificates >/dev/null
           wheel=(wheel/netaudio-*.whl)
           test "${#wheel[@]}" -eq 1
-          packaging/build.sh "${GITHUB_REF_NAME#v}" "${wheel[0]}" dist
+          version="$(python3 -c 'import tomllib; print(tomllib.load(open("pyproject.toml", "rb"))["project"]["version"])')"
+          packaging/build.sh "$version" "${wheel[0]}" dist
           test "$(dpkg --print-architecture)" = "${{ matrix.architecture }}"
+      - if: startsWith(github.ref, 'refs/tags/v')
+        uses: actions/attest-build-provenance@v4
+        with:
+          subject-path: dist/*.deb
       - uses: actions/upload-artifact@v7
         with:
-          name: deb-${{ matrix.architecture }}
+          name: brcook-netaudio-deb-${{ matrix.architecture }}
           path: dist/*.deb
+          if-no-files-found: error
 
   release:
     needs: [build-wheel, build-deb]
+    if: startsWith(github.ref, 'refs/tags/v')
     timeout-minutes: 30
     runs-on: ubuntu-latest
     permissions:
@@ -156,16 +184,17 @@ jobs:
     steps:
       - uses: actions/download-artifact@v8
         with:
-          pattern: wheel-*
+          pattern: brcook-netaudio-wheel-*
           path: dist
           merge-multiple: true
       - uses: actions/download-artifact@v8
         with:
-          pattern: deb-*
+          pattern: brcook-netaudio-deb-*
           path: dist
           merge-multiple: true
       - shell: bash
         working-directory: dist
+        # Virgil's release workflow and netaudio upgrade read this file by name.
         run: sha256sum *.whl *.deb > SHA256SUMS
       - uses: softprops/action-gh-release@v3
         with:
