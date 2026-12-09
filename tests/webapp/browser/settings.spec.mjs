@@ -3,6 +3,88 @@ import { readFile } from "node:fs/promises";
 
 const root = new URL("../../../packages/netaudio/src/netaudio/daemon/http/webapp/", import.meta.url);
 
+const danteInterface = {
+  name: null,
+  source: "default",
+  address: null,
+  state: "all_interfaces",
+  changeable: true,
+  interfaces: [
+    { name: "enp1s0", addresses: ["192.168.30.235"] },
+    { name: "enp1s0.20", addresses: ["192.168.20.247"] },
+    { name: "enp5s0", addresses: [] },
+  ],
+};
+
+const panel = (page, title) => page.locator("section").filter({ has: page.getByRole("heading", { name: title, exact: true }) });
+
+async function serveWebapp(route, path) {
+  try {
+    return await route.fulfill({ body: await readFile(new URL(path, root)), contentType: path.endsWith(".js") ? "text/javascript" : path.endsWith(".css") ? "text/css" : "text/html" });
+  } catch { return route.fulfill({ status: 404 }); }
+}
+
+test("the Dante interface setting saves a choice and shows the daemon's state after it restarts", async ({ page }) => {
+  const writes = [];
+  let current = danteInterface;
+  let restarting = false;
+  await page.route("**/*", async (route) => {
+    const request = route.request();
+    const url = new URL(request.url());
+    if (url.hostname !== "netaudio.test") return route.abort();
+    const json = (value, status = 200) => route.fulfill({ status, contentType: "application/json", body: JSON.stringify(value) });
+    if (url.pathname === "/events") return route.fulfill({ contentType: "text/event-stream", body: 'data: {"event":"snapshot","devices":{}}\n\n' });
+    if (url.pathname === "/settings" && request.headers().accept === "application/json") return json({ monitoring_port: 8762, active_monitoring_port: 8762 });
+    if (url.pathname === "/dante-interface" && request.method() === "PUT") {
+      writes.push(request.postDataJSON());
+      const { name } = writes.at(-1);
+      current = { ...danteInterface, name, source: "preference", address: "192.168.20.247", state: "watching" };
+      restarting = true;
+      return json({ name, restarting: true }, 202);
+    }
+    if (url.pathname === "/dante-interface") {
+      if (restarting) {
+        restarting = false;
+        return route.abort("connectionrefused");
+      }
+      return json(current);
+    }
+    return serveWebapp(route, url.pathname === "/settings" ? "index.html" : url.pathname.slice(1));
+  });
+  await page.goto("http://netaudio.test/settings");
+  const section = panel(page, "Dante interface");
+  const select = section.getByRole("combobox", { name: "Interface" });
+  const save = section.getByRole("button", { name: "Save", exact: true });
+  await expect(section.getByText("Using every interface")).toBeVisible();
+  await expect(select).toHaveValue("");
+  await expect(save).toBeDisabled();
+  await expect(select.locator("option", { hasText: "enp5s0 (no IPv4 address)" })).toBeDisabled();
+  await select.selectOption("enp1s0.20");
+  await expect(save).toBeEnabled();
+  await save.click();
+  await expect(section.getByText("Using enp1s0.20 (192.168.20.247)")).toBeVisible({ timeout: 10000 });
+  await expect(select).toHaveValue("enp1s0.20");
+  await expect(save).toBeDisabled();
+  expect(writes).toEqual([{ name: "enp1s0.20" }]);
+});
+
+test("the Dante interface setting is read-only when the --interface option sets it", async ({ page }) => {
+  await page.route("**/*", async (route) => {
+    const request = route.request();
+    const url = new URL(request.url());
+    if (url.hostname !== "netaudio.test") return route.abort();
+    const json = (value) => route.fulfill({ contentType: "application/json", body: JSON.stringify(value) });
+    if (url.pathname === "/events") return route.fulfill({ contentType: "text/event-stream", body: 'data: {"event":"snapshot","devices":{}}\n\n' });
+    if (url.pathname === "/settings" && request.headers().accept === "application/json") return json({ monitoring_port: 8762, active_monitoring_port: 8762 });
+    if (url.pathname === "/dante-interface") return json({ ...danteInterface, name: "enp1s0.20", source: "argument", address: "192.168.20.247", state: "watching", changeable: false });
+    return serveWebapp(route, url.pathname === "/settings" ? "index.html" : url.pathname.slice(1));
+  });
+  await page.goto("http://netaudio.test/settings");
+  const section = panel(page, "Dante interface");
+  await expect(section.getByText("Set by the --interface option.")).toBeVisible();
+  await expect(section.getByRole("combobox", { name: "Interface" })).toBeDisabled();
+});
+
 test("metering settings fit the viewport and save only an edited port", async ({ page }) => {
   const writes = [];
   let settings = { monitoring_port: 8752, active_monitoring_port: 8752 };
@@ -18,6 +100,7 @@ test("metering settings fit the viewport and save only an edited port", async ({
       return json(settings);
     }
     if (url.pathname === "/settings" && request.headers().accept === "application/json") return json(settings);
+    if (url.pathname === "/dante-interface") return json(danteInterface);
     const path = url.pathname === "/settings" ? "index.html" : url.pathname.slice(1);
     try {
       return route.fulfill({ body: await readFile(new URL(path, root)), contentType: path.endsWith(".js") ? "text/javascript" : path.endsWith(".css") ? "text/css" : "text/html" });
@@ -28,7 +111,7 @@ test("metering settings fit the viewport and save only an edited port", async ({
   await expect(page.getByRole("heading", { name: "Metering", exact: true })).toBeVisible();
   await expect(page.getByRole("heading", { name: "Monitoring", exact: true })).toHaveCount(0);
   const port = page.getByRole("spinbutton", { name: "UDP port" });
-  const save = page.getByRole("button", { name: "Save", exact: true });
+  const save = panel(page, "Metering").getByRole("button", { name: "Save", exact: true });
   await expect(port).toHaveValue("8752");
   await expect(save).toBeDisabled();
   const fieldBox = await port.boundingBox();

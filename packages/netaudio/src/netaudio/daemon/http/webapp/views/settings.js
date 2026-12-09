@@ -43,6 +43,7 @@ function SettingsView() {
         ${LANGUAGES.map(([code, name]) => html`<option key=${code} value=${code} lang=${code}>${name}</option>`)}
       </select>
     <//>
+    <${DanteInterfaceSetting} />
     <${Panel} title=${t("Metering")}>
       <form class="flex flex-col items-start gap-4" onSubmit=${async (event) => {
         event.preventDefault();
@@ -63,6 +64,74 @@ function SettingsView() {
       ${error ? html`<div class="alert alert-error mt-3" role="alert">${t(error)}</div>` : null}
     <//>
     <${LevelHistorySetting} settings=${settings} /></div>`;
+}
+
+// After a change, the daemon restarts its services on the new interface. The page asks for the setting again
+// until the daemon answers.
+const RESTART_POLL_MILLISECONDS = 1000;
+const RESTART_POLL_ATTEMPTS = 20;
+
+const wait = (milliseconds) => new Promise((resolve) => setTimeout(resolve, milliseconds));
+
+function danteInterfaceStatus(current) {
+  if (current.state === "watching") return t("Using {name} ({address})", { name: current.name, address: current.address });
+  if (current.state === "waiting_for_address") return t("Waiting for an address on {name}", { name: current.name });
+  return t("Using every interface");
+}
+
+function DanteInterfaceSetting() {
+  const [current, setCurrent] = useState(null);
+  const [edited, setEdited] = useState(null);
+  const [busy, setBusy] = useState(false);
+  const [restarting, setRestarting] = useState(false);
+  const [error, setError] = useState("");
+  useEffect(() => {
+    let active = true;
+    api.getDanteInterface().then((result) => { if (active) setCurrent(result); })
+      .catch((failure) => { if (active) setError(failure.message); });
+    return () => { active = false; };
+  }, []);
+  // "Default" stands for the config file's interface, or every interface.
+  const saved = current && (current.source === "preference" || current.source === "argument") ? current.name : "";
+  const selected = edited ?? saved;
+  const changed = current && selected !== saved;
+  const save = async (event) => {
+    event.preventDefault();
+    if (busy || !changed) return;
+    setBusy(true); setError("");
+    try {
+      await api.setDanteInterface(selected || null);
+      setRestarting(true);
+      for (let attempt = 0; attempt < RESTART_POLL_ATTEMPTS; attempt += 1) {
+        await wait(RESTART_POLL_MILLISECONDS);
+        try {
+          setCurrent(await api.getDanteInterface());
+          setEdited(null);
+          return;
+        } catch { /* The daemon is still restarting. */ }
+      }
+      setError(t("The daemon hasn't answered since the change. Reload the page in a moment."));
+    }
+    catch (failure) { setError(failure.message); }
+    finally { setBusy(false); setRestarting(false); }
+  };
+  return html`<${Panel} title=${t("Dante interface")}>
+    <form class="flex flex-col items-start gap-4" onSubmit=${save}>
+      <label class="flex flex-col gap-2">${t("Interface")}
+        <select class="w-64" disabled=${busy || !current || !current.changeable} value=${selected} onChange=${(event) => setEdited(event.target.value)}>
+          <option value="">${t("Default")}</option>
+          ${(current ? current.interfaces : []).map(({ name, addresses }) => html`<option key=${name} value=${name} disabled=${!addresses.length}>
+            ${addresses.length ? `${name}: ${addresses.join(", ")}` : t("{name} (no IPv4 address)", { name })}
+          </option>`)}
+        </select>
+      </label>
+      <p class="text-sm opacity-70">${t("Default uses the interface in config.toml, or every interface if it names none.")}</p>
+      ${current && !current.changeable ? html`<p class="text-sm" role="status">${t("Set by the --interface option.")}</p>` : null}
+      ${current ? html`<p class="text-sm" role="status">${restarting ? t("Restarting…") : danteInterfaceStatus(current)}</p>` : null}
+      <button class="btn btn-sm btn-primary" type="submit" disabled=${busy || !changed}><${Icon} name="check" />${busy ? t("Saving…") : t("Save")}</button>
+    </form>
+    ${error ? html`<div class="alert alert-error mt-3" role="alert">${t(error)}</div>` : null}
+  <//>`;
 }
 
 function LevelHistorySetting({ settings }) {

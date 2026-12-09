@@ -53,6 +53,7 @@ async function request(method, path, body) {
       "/ddm/context",
       "/ddm/domains",
       "/settings/monitoring",
+      "/dante-interface",
       "/event-journal",
     ].includes(path) &&
     !inventoryReady.value
@@ -80,6 +81,10 @@ function get(path) {
 
 function post(path, body = {}) {
   return request("POST", path, body);
+}
+
+function put(path, body) {
+  return request("PUT", path, body);
 }
 
 async function remove(path) {
@@ -137,6 +142,8 @@ export const api = {
   getSettings: () => get("/settings"),
   setMonitoringPort: (port) => post("/settings/monitoring", { port }),
   setLevelHistory: (enabled) => post("/settings/level-history", { enabled }),
+  getDanteInterface: () => get("/dante-interface"),
+  setDanteInterface: (name) => put("/dante-interface", { name }),
   loginDdm: (body) => post("/ddm/login", body),
   logoutDdm: (server) => post("/ddm/logout", { server }),
   setDdmEnrollment: (body) => post("/ddm/enrollment", body),

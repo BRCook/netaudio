@@ -36,7 +36,7 @@ This particular fork is designed to be packaged with other software, and thus is
 | After a device is renamed, keep one record for it: remove the record under its previous name | Daemon |
 | Stop browsing mDNS channel and video services in the daemon. A standing browser re-queried every channel of every device every 96 s, which caused latency spikes on slow links. | Daemon |
 | Stop resolving mDNS channel and video services in the CLI, and drop the `media_service` field from transmit channels | CLI |
-| Choose the Dante interface in the config file, or change it while the daemon runs with `netaudio daemon interface` or `PUT /dante-interface` | Daemon, CLI and API |
+| Choose the Dante interface in the config file, or change it while the daemon runs in Settings, with `netaudio daemon interface` or with `PUT /dante-interface` | Daemon, CLI, API and web UI |
 | Start without an address on the Dante interface, and restart the daemon's services when the address changes | Daemon |
 | Keep files in systemd's state and configuration directories when the daemon runs as a system service | Daemon |
 | Add the `brcook-netaudio.service` system unit, and control it with `netaudio daemon start`, `stop`, `restart` and `status` | Packaging and CLI |
@@ -213,7 +213,7 @@ tcp = false                   # listen on the socket only
 
 ### Dante interface
 
-By default, the daemon looks for Dante devices on every interface. To use one interface, set it under `[daemon]`, or change it while the daemon runs:
+By default, the daemon looks for Dante devices on every interface. To use one interface, set it under `[daemon]`, or change it while the daemon runs, in the web UI's Settings or with the CLI:
 
 ```toml
 [daemon]
