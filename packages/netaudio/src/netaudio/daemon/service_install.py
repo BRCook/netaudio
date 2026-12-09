@@ -159,8 +159,11 @@ def system_service_active() -> bool:
 
 
 def system_service_control(action: str) -> bool:
-    """Runs systemctl start, stop or restart on the system service. systemctl asks for authorization itself."""
-    return subprocess.run(["systemctl", action, SYSTEM_UNIT_NAME], check=False).returncode == 0
+    """Runs systemctl start, stop or restart on the system service, through sudo unless running as root."""
+    command = ["systemctl", action, SYSTEM_UNIT_NAME]
+    if os.geteuid() != 0 and shutil.which("sudo"):
+        command = ["sudo", *command]
+    return subprocess.run(command, check=False).returncode == 0
 
 
 def running_under_systemd() -> bool:

@@ -16,6 +16,7 @@ Environment=NETAUDIO_TCP=false
 Environment=NETAUDIO_NO_SSL=1
 ConfigurationDirectory=brcook-netaudio
 StateDirectory=brcook-netaudio
+StateDirectoryMode=0750
 RuntimeDirectory=brcook-netaudio
 RuntimeDirectoryMode=0750
 UMask=0007
